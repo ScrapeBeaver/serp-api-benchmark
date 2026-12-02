@@ -138,6 +138,40 @@ def test_a_missing_key_is_reported_not_guessed(spec):
     assert provider.missing_env == spec.config.auth.env
 
 
+def test_a_variable_may_list_the_keys_of_several_accounts(specs):
+    spec = specs["brightdata"]  # two variables: a key and a zone
+    env = {"BRIGHTDATA_API_KEY": "key-one, key-two", "BRIGHTDATA_ZONE": "zone-one,zone-two"}
+    provider = spec.create(env)
+    assert (provider.accounts, provider.account, provider.env_problem) == (2, 0, None)
+    assert (provider.secret("BRIGHTDATA_API_KEY"), provider.secret("BRIGHTDATA_ZONE")) == (
+        "key-one",
+        "zone-one",
+    )
+    # every request in flight may report the same account: only the first report moves on
+    assert provider.next_account(after=0) is True
+    assert provider.next_account(after=0) is False
+    assert (provider.secret("BRIGHTDATA_API_KEY"), provider.secret("BRIGHTDATA_ZONE")) == (
+        "key-two",
+        "zone-two",
+    )
+    assert provider.next_account(after=1) is False  # the last account stays
+    # the keys of every account are kept out of anything printed, not only the one in use
+    assert provider.redact("key-one key-two zone-one zone-two") == "*** *** *** ***"
+
+
+def test_one_key_is_one_account(specs):
+    provider = specs["serper"].create({"SERPER_API_KEY": "only"})
+    assert (provider.accounts, provider.env_problem) == (1, None)
+    assert provider.next_account(after=0) is False and provider.secret("SERPER_API_KEY") == "only"
+
+
+def test_variables_that_list_different_numbers_of_accounts_are_a_problem(specs):
+    env = {"BRIGHTDATA_API_KEY": "key-one,key-two", "BRIGHTDATA_ZONE": "zone-one"}
+    problem = specs["brightdata"].create(env).env_problem
+    assert "BRIGHTDATA_API_KEY lists 2" in problem and "BRIGHTDATA_ZONE lists 1" in problem
+    assert "key-one" not in problem and "zone-one" not in problem  # it names no value
+
+
 def test_a_secret_that_was_not_declared_cannot_be_read(specs):
     provider = specs["scrapebeaver"].create({"SCRAPEBEAVER_API_KEY": "k", "OTHER": "x"})
     with pytest.raises(KeyError, match="not declared"):
@@ -475,6 +509,7 @@ def test_scrapedo_builds_the_documented_request(specs):
         "gl": "gb",
         "hl": "en",
         "cache": "false",  # a fresh search, not a remembered one
+        "resolveGoto": "true",  # the addresses of the results, not Google's redirects
     }
     paged = provider.build_request(make_task(page=3, device=Device.mobile)).params
     assert (paged["start"], paged["device"]) == ("20", "mobile")
@@ -599,9 +634,3 @@ def test_only_a_provider_that_takes_coordinates_needs_them(specs):
     for provider_id in ("scrapebeaver", "serpapi", "serper", "brightdata"):
         assert _keyed(specs[provider_id]).supports(named_only), provider_id
     assert not _keyed(specs["oxylabs"]).supports(named_only)  # declares no city at all
-
-
-@pytest.mark.parametrize("provider_id", ["oxylabs", "scrapebeaver", "brightdata", "decodo"])
-def test_the_web_tab_is_declared_for_every_provider(specs, provider_id):
-    declared = {"oxylabs": True, "scrapebeaver": False, "brightdata": True, "decodo": "unknown"}
-    assert specs[provider_id].config.capabilities.web_tab == declared[provider_id]

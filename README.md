@@ -192,6 +192,35 @@ recomputed by anyone.
   Figures before and after this day are over different lists and a different timetable.
   The summary and the page do not separate them: the windows of the first days hold both.
 
+- **2026-12-02. Scrape.do is asked for resolved links in so many words.** Its request now
+  carries `resolveGoto=true`, the option that replaces Google's redirect links with the
+  addresses they lead to, at no extra cost. It was not sent before: the documentation read
+  on 2026-11-15 gave it as off by default, and the benchmark uses default settings. The
+  page read on 2026-12-02 gives it as on by default. In eleven live searches of that day
+  most links were redirects either way, 37 of 46 without the option and 23 of 29 with it,
+  so the figures are not expected to move. Scrape.do's records carry `adapter_version` 2
+  from the first run after this change.
+- **2026-12-02. The Web tab is no longer listed.** The Features section named who
+  documents Google's Web tab (`udm=14`). Nothing about it was measured, so the list is
+  gone from the summary and the page, and the capability from the provider files.
+
+## Several accounts at one provider
+
+A key variable may list the keys of several of our accounts at one provider, separated by
+commas: `EXAMPLE_API_KEY=first,second`. A provider that needs two values, a login and a
+password or a key and a zone, lists them in the same order in both variables; a provider
+whose variables list different numbers of values is not run.
+
+A run starts with the first account. When an answer says the problem is our own key or
+credit, that request stays void and nothing is sent again, as with one account; the
+requests after it go to the next account. The last account has nowhere to go, and its
+void requests stay void. Every run starts from the first account again, so an account
+that has run out costs one void request per run.
+
+Each record says which account was asked (`account`, counted from 1). The benchmark does
+not hide that a provider was measured on more than one account: whether a provider's terms
+allow a second account is for whoever sets the keys to check, and several forbid it.
+
 ## How each number is computed
 
 This section is generated from the registry in `src/serp_bench/metrics.py`, which is the
@@ -319,8 +348,6 @@ The rule for a city was tried on 2026-11-23 before it was adopted: 520 searches,
 providers, five cities. Pages came out one of two ways, six or more of the first ten
 results naming the city or none or one, and the same searches with no place asked named a
 city in no result at all.
-
-Google's Web tab (`udm=14`) is declared, not measured: the page says who offers it.
 
 A feature gets one search per run, about ninety per provider in a month, so its figures
 are rough for weeks and are shown with their intervals.
@@ -561,6 +588,7 @@ One JSON object per line, gzip-compressed, `schema_version: 1`.
 | `feature` | The feature a task of a feature pool measures (`city`, `week`) |
 | `repeat_of` | For a repeat: the task id of the search it asks for again |
 | `position` | The provider's place in the run's order: a task reaches it this many intervals after the first provider. Null before 2026-11-26 |
+| `account` | Which of our accounts at the provider was asked, counted from 1, when keys of several are set. Null with one account, which is every record before 2026-12-02 |
 | `provider`, `provider_status`, `adapter_version` | Who answered, its status at the time, and the adapter that read the answer |
 | `scheduled_at`, `started_at` | When the timetable said to send it, and when it was sent (UTC) |
 | `dispatch_lag_ms`, `client_lag` | How late it left, and whether that exceeds 250 ms |
@@ -678,7 +706,8 @@ has stored new records, so the page follows the data within minutes.
 To set a repository up:
 
 1. Add each provider's key as an Actions secret under the name in its `provider.yaml`
-   (`SCRAPEBEAVER_API_KEY`).
+   (`SCRAPEBEAVER_API_KEY`). A secret may list the keys of several accounts, separated by
+   commas (see [Several accounts at one provider](#several-accounts-at-one-provider)).
 2. Allow Actions to write to the repository (Settings, Actions, General, Workflow
    permissions: read and write), so that a run can push its records.
 3. Start a run by hand once (Actions, Benchmark run, Run workflow) and look at its summary.

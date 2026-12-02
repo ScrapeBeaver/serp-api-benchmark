@@ -18,14 +18,8 @@ product:
   mode: light
   settings:
     cache: false        # the cache is on by default; the benchmark measures a fresh search
+    resolveGoto: true   # the documented default on 2026-12-02; sent all the same
   alternatives:
-    - name: "The same request with `resolveGoto=true`"
-      why_not: >
-        An option that is off by default: Google redirect links "are replaced with the
-        destination URL each one points to, at no extra cost", and "resolving adds to the
-        response time. Allow several extra seconds". The benchmark uses each endpoint with
-        its default settings.
-      source: https://scrape.do/documentation/google-scraper-api/search/search/
     - name: "The same request with the cache left on"
       why_not: >
         The default: "reuses a successful identical search for up to 6 hours", at the same
@@ -39,6 +33,16 @@ product:
     A synchronous GET that returns parsed results. The documentation asks to "allow at
     least 60 seconds per request". Pages of the same search must be asked for one at a
     time: a second page requested while the first is in progress is refused with 429.
+    `resolveGoto=true` is sent from 2026-12-02: "every Google redirect link still in the
+    response is replaced with the destination URL it points to", "no extra credits",
+    "resolving adds at most 10 seconds to the response time", and "a link that cannot be
+    resolved keeps its redirect URL". The page read on 2026-11-15 gave the option as off by
+    default and the benchmark did not send it; the page read on 2026-12-02 gives `true` as
+    the default. Seen live on 2026-12-02, eleven searches: with the option not sent 37 of 46
+    organic links were Google redirects, with it sent 23 of 29, with `resolveGoto=false` 7
+    of 7. The same page documents `validateResult` (default `true`) and three
+    `Scrape.do-Validation-*` response headers; the two answers whose headers were looked
+    at on 2026-12-02 carried none of them.
 
 terms:
   url: https://scrape.do/terms-of-use/      # read for the purchase model and refunds only
@@ -51,7 +55,6 @@ capabilities:
   mobile: true                    # `device=mobile`
   city_location: true             # `location`, a Google canonical name, or `uule`
   time_filter: true               # `time_period=last_week`
-  web_tab: unknown                # not documented
   pagination: true                # `start`, in steps of 10, up to 100
   raw_html: true                  # `include_html=true`
   ai_overview: true               # in the answer when Google renders it; otherwise a second, charged call
@@ -179,6 +182,6 @@ billing:
       plan: hobby                 # 250,000 credits a month; the free plan until 2026-11-15
 
 adapter:
-  version: "1"
+  version: "2"                    # 2: `resolveGoto=true` is sent (2026-12-02)
   base_url: https://api.scrape.do
   base_url_env: SCRAPEDO_BASE_URL

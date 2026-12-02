@@ -43,8 +43,10 @@ from pathlib import Path
 
 import httpx
 
+from serp_bench import log
 from serp_bench.models import (
     CLIENT_LAG_THRESHOLD_MS,
+    VOID_AUTH_OR_CREDITS,
     VOID_CLIENT_BACKPRESSURE,
     VOID_NOT_SUPPORTED,
     VOID_RUN_ABORTED,
@@ -135,6 +137,7 @@ def build_record(
     warmup: bool = False,
     control: bool = False,
     position: int | None = None,
+    account: int | None = None,
 ) -> Record:
     billed = None
     if raw is not None and raw.error is None:
@@ -162,6 +165,7 @@ def build_record(
         place_named=step.place_named,
         run_index=ctx.run_index,
         position=position,
+        account=account,
         provider=provider.id,
         provider_status=provider.config.status,
         adapter_version=provider.config.adapter.version,
@@ -254,6 +258,8 @@ async def run_tasks(
         position: int | None = None,
     ) -> None:
         try:
+            # The account is fixed before the request is built: its keys go into the request.
+            account = provider.account
             request = provider.build_request(task)
             started = time.perf_counter()
             started_at = _iso(dt.datetime.now(dt.UTC))
@@ -263,6 +269,14 @@ async def run_tasks(
                 name = f"{task.task_id}.{provider.id}{'.control' if control else ''}.body"
                 (save_bodies / name).write_bytes(raw.body)
             step = judge(provider, task, raw, timeout=timeout, dispatch_lag_ms=lag)
+            # A key that is refused or out of credit is our problem and the request stays void:
+            # nothing is sent again. The requests after it go to the next account, if there is one.
+            if step.void_reason == VOID_AUTH_OR_CREDITS and provider.next_account(account):
+                log.warning(
+                    "account_changed",
+                    f"{provider.id}: account {account + 1} of {provider.accounts} has no credit "
+                    f"or a refused key; the next requests use account {account + 2}",
+                )
             keep(
                 build_record(
                     ctx,
@@ -276,6 +290,7 @@ async def run_tasks(
                     warmup=warmup,
                     control=control,
                     position=position,
+                    account=account + 1 if provider.accounts > 1 else None,
                 )
             )
         finally:

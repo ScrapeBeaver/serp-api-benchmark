@@ -49,7 +49,6 @@ capabilities:
   mobile: true                    # `device=mobile`
   city_location: true             # as `latitude`, `longitude` and `radius`: a point, not a name
   time_filter: true               # `date_range=past_week`
-  web_tab: unknown                # `udm` is among the allowed extra_params; not tried
   pagination: true                # `page` for one page, `pages` for up to 10 aggregated in one response
   raw_html: true                  # `add_html=true`
   ai_overview: true               # `expand_aio=true`, best effort, with `search_type=classic` or `ads`
@@ -267,7 +266,7 @@ billing:
         used: "The pricing page; the features page shows the same ladder."
 
     benchmark_account:
-      plan: n/a                   # no subscription yet: the 1,000 credits given on registration
+      plan: hobby                 # as the usage endpoint reports it (`max_api_credit: 75000`), 2026-12-02
     notes: >
       At the limit. By default requests are refused with HTTP 401 until the plan is
       upgraded or renewed. Auto-renewal (opt-in, all plans) renews the subscription when

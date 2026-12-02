@@ -34,7 +34,6 @@ capabilities:                       # none is stated on the public pages; from l
   mobile: false                     # the request has no device parameter
   city_location: true               # `location` is accepted; how precisely it is honoured was not measured
   time_filter: true               # `tbs: qdr:w`
-  web_tab: unknown                # not documented
   pagination: true                  # `page`
   raw_html: unknown
   ai_overview: unknown
@@ -144,7 +143,7 @@ billing:
         more than 20% of your credits."
 
     benchmark_account:
-      plan: unknown
+      plan: n/a                     # no pack bought: the free queries given at registration (account endpoint, 2026-12-02)
     notes: >
       Not expressed by a field. (1) The vendor's public pages do not say what a request for
       more than 10 results costs. A third-party article reports 2 credits for 11 to 100

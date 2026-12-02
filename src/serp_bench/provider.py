@@ -42,7 +42,11 @@ class Provider(ABC):
     def __init__(self, config: ProviderConfig, env: Mapping[str, str] | None = None) -> None:
         env = os.environ if env is None else env
         self.config = config
-        self._secrets = {name: env[name] for name in config.auth.env if env.get(name)}
+        # A variable may hold the keys of several accounts, separated by commas. The values of
+        # one account stand at the same place in every variable the provider declares.
+        listed = {name: _listed(env.get(name) or "") for name in config.auth.env}
+        self._secrets = {name: values for name, values in listed.items() if values}
+        self._account = 0
         adapter = config.adapter
         override = env.get(adapter.base_url_env) if adapter.base_url_env else None
         self.base_url = (override or adapter.base_url or "").rstrip("/")
@@ -91,12 +95,46 @@ class Provider(ABC):
         """Required environment variables that are not set."""
         return [name for name in self.config.auth.env if name not in self._secrets]
 
+    @property
+    def env_problem(self) -> str | None:
+        """What is wrong with the keys that are set, in words that name no value, or None.
+        Every declared variable must list the same number of accounts."""
+        counts = {name: len(values) for name, values in self._secrets.items()}
+        if len(set(counts.values())) <= 1:
+            return None
+        said = ", ".join(f"{name} lists {n}" for name, n in counts.items())
+        return (
+            f"{said}: every variable must list one value per account, in the same order "
+            f"(a value that itself contains a comma cannot be listed)"
+        )
+
+    @property
+    def accounts(self) -> int:
+        """How many of our accounts at this provider have keys: 1 unless several are listed."""
+        return min((len(values) for values in self._secrets.values()), default=1)
+
+    @property
+    def account(self) -> int:
+        """The account whose keys `secret` returns now, counted from 0."""
+        return self._account
+
+    def next_account(self, after: int) -> bool:
+        """Move on to the next account once account `after` turned out to have no credit or
+        a refused key. True when it moved. Requests in flight may all report the same
+        account, so only the first report moves; the last account has nowhere to move to."""
+        if after != self._account or self._account + 1 >= self.accounts:
+            return False
+        self._account += 1
+        return True
+
     def secret(self, name: str) -> str:
-        """The value of a declared secret. Only values declared in `auth.env` are reachable,
-        which is what lets `redact` guarantee they never leave the process in a log."""
+        """The value of a declared secret, of the account in use. Only values declared in
+        `auth.env` are reachable, which is what lets `redact` guarantee they never leave the
+        process in a log."""
         if name not in self.config.auth.env:
             raise KeyError(f"{name} is not declared under auth.env in {self.id}/provider.yaml")
-        return self._secrets[name]
+        values = self._secrets[name]
+        return values[min(self._account, len(values) - 1)]
 
     def supports(self, task: Task) -> bool:
         """False only when the provider is known not to offer what the task needs.
@@ -115,9 +153,9 @@ class Provider(ABC):
         return not (task.page > 1 and caps.pagination is False)
 
     def redact(self, text: str) -> str:
-        """`text` with every secret value replaced."""
-        for value in self._secrets.values():
-            if value:
+        """`text` with every secret value replaced, of every account."""
+        for values in self._secrets.values():
+            for value in values:
                 text = text.replace(value, REDACTED)
         return text
 
@@ -135,6 +173,11 @@ class Provider(ABC):
             "params": {k: self.redact(v) for k, v in request.params.items()},
             "json": _redact_deep(request.json_body, self.redact),
         }
+
+
+def _listed(value: str) -> list[str]:
+    """The values of a variable: one, or several separated by commas."""
+    return [part.strip() for part in value.split(",") if part.strip()]
 
 
 _CREDENTIAL_HEADER = re.compile(r"auth|key|token|secret|cookie", re.IGNORECASE)

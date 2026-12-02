@@ -139,7 +139,16 @@ def cmd_providers(args: argparse.Namespace) -> int:
         if not config.auth.env:
             key = "not needed"
         else:
-            key = "missing" if spec.create().missing_env else "set"
+            provider = spec.create()
+            key = (
+                "missing"
+                if provider.missing_env
+                else "unequal lists"
+                if provider.env_problem
+                else f"set, {provider.accounts} accounts"
+                if provider.accounts > 1
+                else "set"
+            )
         caps = config.capabilities
         rows.append(
             [
@@ -289,6 +298,9 @@ def _select(
         if provider.missing_env:
             names = ", ".join(provider.missing_env)
             log.warning("provider_skipped", f"skipping {provider_id}: {names} is not set")
+            continue
+        if provider.env_problem:
+            log.warning("provider_skipped", f"skipping {provider_id}: {provider.env_problem}")
             continue
         providers.append(provider)
     return providers
@@ -1051,6 +1063,8 @@ def cmd_conformance(args: argparse.Namespace) -> int:
     provider = spec.create()
     if provider.missing_env:
         raise ConfigError(f"{args.provider}: {', '.join(provider.missing_env)} is not set")
+    if provider.env_problem:
+        raise ConfigError(f"{args.provider}: {provider.env_problem}")
     log.info(
         "conformance_start",
         f"conformance of {provider.id}: {len(conformance.PROBES)} probes, one request each, "

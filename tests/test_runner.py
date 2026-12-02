@@ -12,6 +12,7 @@ from conftest import FakeProvider, echo_body, fake_config, make_tasks
 
 from serp_bench.models import SCHEMA_VERSION, Device, Record
 from serp_bench.poison import ONE_OFF, POISONED, judge
+from serp_bench.provider import Provider
 from serp_bench.records import RecordWriter, read_records
 from serp_bench.report import summarise
 from serp_bench.runner import RunContext, run_tasks
@@ -138,6 +139,42 @@ def test_our_own_auth_failure_is_void(tmp_path, specs):
     provider = FakeProvider(fake_config(specs), lambda request: httpx.Response(401, json={}))
     records = real(run(tmp_path, [provider], make_tasks(3)))
     assert [(r.outcome, r.void_reason) for r in records] == [("void", "auth_or_credits")] * 3
+
+
+class Keyed(FakeProvider):
+    """A fake provider that sends the key of the account in use, as real adapters do."""
+
+    def __init__(self, config, env, handler):
+        Provider.__init__(self, config, env)
+        self._handler = handler
+
+    def build_request(self, task):
+        request = super().build_request(task)
+        request.headers["X-Key"] = self.secret("FAKE_KEY")
+        return request
+
+
+def test_an_account_out_of_credit_hands_over_to_the_next_one(tmp_path, specs):
+    base = fake_config(specs)
+    config = base.model_copy(update={"auth": base.auth.model_copy(update={"env": ["FAKE_KEY"]})})
+
+    def answer(request: httpx.Request) -> httpx.Response:
+        if request.headers["X-Key"] == "spent":
+            return httpx.Response(402, json={})
+        return httpx.Response(200, json=echo_body(request))
+
+    provider = Keyed(config, {"FAKE_KEY": "spent,fresh"}, answer)
+    records = run(tmp_path, [provider], make_tasks(3))
+    warmup, rest = records[0], records[1:]
+    # the request that found the first account empty stays void: nothing is sent again
+    assert (warmup.outcome, warmup.void_reason, warmup.account) == ("void", "auth_or_credits", 1)
+    assert [(r.outcome, r.account) for r in rest] == [("delivered", 2)] * 3
+    assert "spent" not in (tmp_path / "records.jsonl.gz").read_bytes().decode("latin-1")
+
+
+def test_one_account_is_not_numbered(tmp_path, specs):
+    records = run(tmp_path, [FakeProvider(fake_config(specs))], make_tasks(2))
+    assert {r.account for r in records} == {None}
 
 
 def test_the_budget_guard_counts_the_warmup(tmp_path, specs):

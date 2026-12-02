@@ -76,7 +76,6 @@ FILTER_SAME_SHARE = 0.5
 FEATURES: tuple[tuple[str, str, str, bool], ...] = (
     ("city", "Search in a city", "city_location", True),
     ("week", "Past week only", "time_filter", True),
-    ("web_tab", "Web tab", "web_tab", False),
 )
 
 # The request shapes whose cost is shown next to a plain desktop search.

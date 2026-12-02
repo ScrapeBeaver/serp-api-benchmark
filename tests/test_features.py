@@ -372,7 +372,6 @@ def test_the_summary_says_who_offers_each_feature_and_how_it_went(specs):
     assert summary["features"] == [
         {"id": "city", "name": "Search in a city", "measured": True},
         {"id": "week", "name": "Past week only", "measured": True},
-        {"id": "web_tab", "name": "Web tab", "measured": False},
     ]
     provider = summary["providers"][0]
     features = provider["features"]
@@ -380,7 +379,6 @@ def test_the_summary_says_who_offers_each_feature_and_how_it_went(specs):
     assert features["city"]["windows"]["30"]["void"] == 1
     assert features["week"]["offered"] is True
     assert features["week"]["windows"]["30"]["applied"][3:] == [1, 1]
-    assert features["web_tab"] == {"offered": False}  # declared only: no figures
     assert provider["repeatability"]["30"]["first"] == [100.0, 1]
     assert provider["repeatability"]["30"]["value"] is None
     # the main table is still the main table: two searches, not the feature or the repeat

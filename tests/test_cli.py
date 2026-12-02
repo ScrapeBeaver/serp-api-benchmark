@@ -90,9 +90,10 @@ def test_verify_rejects_a_damaged_file(tmp_path, finished_run, capsys):
 
 
 def test_run_logs_a_header_and_one_line_per_request(tmp_path, capsys):
+    # A fixed day: the header names the methodology in force on the day of the run.
     code = cli.main(
-        ["run", *CONFIG, "--providers", "mock", "--run", "1", "--limit", "3",
-         "--interval", "0.2", "--out", str(tmp_path)]
+        ["run", *CONFIG, "--date", "2026-11-12", "--providers", "mock", "--run", "1",
+         "--limit", "3", "--interval", "0.2", "--out", str(tmp_path)]
     )  # fmt: skip
     captured = capsys.readouterr()
     assert code == 0

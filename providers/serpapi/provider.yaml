@@ -45,7 +45,6 @@ capabilities:
   mobile: true                      # `device`
   city_location: true               # `location` at city level, or `uule`
   time_filter: true               # `tbs=qdr:w`
-  web_tab: true                   # `udm=14`
   pagination: true                  # each further page is a separate search
   raw_html: true                    # `output=html`
   ai_overview: true                 # in the response, or behind a `page_token` that lives one minute
@@ -322,7 +321,7 @@ billing:
           `zero_trace`.
 
     benchmark_account:
-      plan: free                    # 250 searches a month, 50 an hour
+      plan: developer               # as the account endpoint reports it (`plan_id: developer_v4`, 5,000 searches a month), 2026-12-02
     notes: >
       Not expressed by a field. (1) With Ludicrous Speed the enterprise plan includes
       50,000 complimentary searches and costs $15.00 on demand or $5.50 reserved per 1,000;

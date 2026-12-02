@@ -1,9 +1,9 @@
 {
   "schema_version": 1,
   "provider": "scrapedo",
-  "provider_status": "draft",
-  "adapter_version": "1",
-  "date": "2026-11-15T10:18:18Z",
+  "provider_status": "conformance",
+  "adapter_version": "2",
+  "date": "2026-12-02T11:24:20Z",
   "overall": "UNKNOWN",
   "probes": [
     {
@@ -15,9 +15,9 @@
       "outcome": "delivered",
       "void_reason": null,
       "http_status": 200,
-      "ttfb_ms": 3916.1,
-      "total_ms": 3918.2,
-      "organic_count": 7,
+      "ttfb_ms": 47306.4,
+      "total_ms": 47414.0,
+      "organic_count": 8,
       "checks": [
         {
           "check": "dispatched",
@@ -27,7 +27,7 @@
         {
           "check": "response_received",
           "passed": true,
-          "detail": "complete response in 3.92 s"
+          "detail": "complete response in 47.41 s"
         },
         {
           "check": "account_ok",
@@ -42,7 +42,7 @@
         {
           "check": "json_body",
           "passed": true,
-          "detail": "valid JSON, 16970 bytes"
+          "detail": "valid JSON, 121578 bytes"
         },
         {
           "check": "no_provider_error",
@@ -57,17 +57,17 @@
         {
           "check": "has_results",
           "passed": true,
-          "detail": "7 organic results"
+          "detail": "8 organic results"
         },
         {
           "check": "min_organic",
           "passed": true,
-          "detail": "7 organic results, at least 3 needed"
+          "detail": "8 organic results, at least 3 needed"
         },
         {
           "check": "well_formed_results",
           "passed": true,
-          "detail": "7 of 7 results have a title and an absolute http(s) URL"
+          "detail": "8 of 8 results have a title and an absolute http(s) URL"
         },
         {
           "check": "params_echo",
@@ -77,7 +77,7 @@
       ],
       "response": {
         "verdict": "PASS",
-        "detail": "delivered, 7 results"
+        "detail": "delivered, 8 results"
       },
       "billing": {
         "verdict": "PASS",
@@ -95,8 +95,8 @@
       "outcome": "delivered",
       "void_reason": null,
       "http_status": 200,
-      "ttfb_ms": 4105.1,
-      "total_ms": 4106.5,
+      "ttfb_ms": 16903.6,
+      "total_ms": 16941.7,
       "organic_count": 9,
       "checks": [
         {
@@ -107,7 +107,7 @@
         {
           "check": "response_received",
           "passed": true,
-          "detail": "complete response in 4.11 s"
+          "detail": "complete response in 16.94 s"
         },
         {
           "check": "account_ok",
@@ -122,7 +122,7 @@
         {
           "check": "json_body",
           "passed": true,
-          "detail": "valid JSON, 13827 bytes"
+          "detail": "valid JSON, 82115 bytes"
         },
         {
           "check": "no_provider_error",
@@ -175,9 +175,9 @@
       "outcome": "delivered",
       "void_reason": null,
       "http_status": 200,
-      "ttfb_ms": 2439.6,
-      "total_ms": 2441.3,
-      "organic_count": 8,
+      "ttfb_ms": 15786.8,
+      "total_ms": 15822.4,
+      "organic_count": 9,
       "checks": [
         {
           "check": "dispatched",
@@ -187,7 +187,7 @@
         {
           "check": "response_received",
           "passed": true,
-          "detail": "complete response in 2.44 s"
+          "detail": "complete response in 15.82 s"
         },
         {
           "check": "account_ok",
@@ -202,7 +202,7 @@
         {
           "check": "json_body",
           "passed": true,
-          "detail": "valid JSON, 14908 bytes"
+          "detail": "valid JSON, 45192 bytes"
         },
         {
           "check": "no_provider_error",
@@ -217,17 +217,17 @@
         {
           "check": "has_results",
           "passed": true,
-          "detail": "8 organic results"
+          "detail": "9 organic results"
         },
         {
           "check": "min_organic",
           "passed": true,
-          "detail": "8 organic results, at least 3 needed"
+          "detail": "9 organic results, at least 3 needed"
         },
         {
           "check": "well_formed_results",
           "passed": true,
-          "detail": "8 of 8 results have a title and an absolute http(s) URL"
+          "detail": "9 of 9 results have a title and an absolute http(s) URL"
         },
         {
           "check": "params_echo",
@@ -237,7 +237,7 @@
       ],
       "response": {
         "verdict": "PASS",
-        "detail": "delivered, 8 results"
+        "detail": "delivered, 9 results"
       },
       "billing": {
         "verdict": "PASS",
@@ -255,8 +255,8 @@
       "outcome": "delivered",
       "void_reason": null,
       "http_status": 200,
-      "ttfb_ms": 3452.7,
-      "total_ms": 3454.2,
+      "ttfb_ms": 10566.6,
+      "total_ms": 10568.7,
       "organic_count": 8,
       "checks": [
         {
@@ -267,7 +267,7 @@
         {
           "check": "response_received",
           "passed": true,
-          "detail": "complete response in 3.45 s"
+          "detail": "complete response in 10.57 s"
         },
         {
           "check": "account_ok",
@@ -282,7 +282,7 @@
         {
           "check": "json_body",
           "passed": true,
-          "detail": "valid JSON, 14603 bytes"
+          "detail": "valid JSON, 12783 bytes"
         },
         {
           "check": "no_provider_error",
@@ -335,9 +335,9 @@
       "outcome": "delivered",
       "void_reason": null,
       "http_status": 200,
-      "ttfb_ms": 4612.5,
-      "total_ms": 4614.5,
-      "organic_count": 3,
+      "ttfb_ms": 12070.6,
+      "total_ms": 12072.2,
+      "organic_count": 10,
       "checks": [
         {
           "check": "dispatched",
@@ -347,7 +347,7 @@
         {
           "check": "response_received",
           "passed": true,
-          "detail": "complete response in 4.61 s"
+          "detail": "complete response in 12.07 s"
         },
         {
           "check": "account_ok",
@@ -362,7 +362,7 @@
         {
           "check": "json_body",
           "passed": true,
-          "detail": "valid JSON, 10374 bytes"
+          "detail": "valid JSON, 12258 bytes"
         },
         {
           "check": "no_provider_error",
@@ -377,17 +377,17 @@
         {
           "check": "has_results",
           "passed": true,
-          "detail": "3 organic results"
+          "detail": "10 organic results"
         },
         {
           "check": "min_organic",
           "passed": true,
-          "detail": "3 organic results, at least 3 needed"
+          "detail": "10 organic results, at least 3 needed"
         },
         {
           "check": "well_formed_results",
           "passed": true,
-          "detail": "3 of 3 results have a title and an absolute http(s) URL"
+          "detail": "10 of 10 results have a title and an absolute http(s) URL"
         },
         {
           "check": "params_echo",
@@ -397,7 +397,7 @@
       ],
       "response": {
         "verdict": "PASS",
-        "detail": "delivered, 3 results"
+        "detail": "delivered, 10 results"
       },
       "billing": {
         "verdict": "UNKNOWN",
@@ -415,9 +415,9 @@
       "outcome": "delivered",
       "void_reason": null,
       "http_status": 200,
-      "ttfb_ms": 4977.9,
-      "total_ms": 4979.0,
-      "organic_count": 8,
+      "ttfb_ms": 5182.6,
+      "total_ms": 5183.6,
+      "organic_count": 9,
       "checks": [
         {
           "check": "dispatched",
@@ -427,7 +427,7 @@
         {
           "check": "response_received",
           "passed": true,
-          "detail": "complete response in 4.98 s"
+          "detail": "complete response in 5.18 s"
         },
         {
           "check": "account_ok",
@@ -442,7 +442,7 @@
         {
           "check": "json_body",
           "passed": true,
-          "detail": "valid JSON, 10782 bytes"
+          "detail": "valid JSON, 10455 bytes"
         },
         {
           "check": "no_provider_error",
@@ -457,17 +457,17 @@
         {
           "check": "has_results",
           "passed": true,
-          "detail": "8 organic results"
+          "detail": "9 organic results"
         },
         {
           "check": "min_organic",
           "passed": true,
-          "detail": "8 organic results, at least 3 needed"
+          "detail": "9 organic results, at least 3 needed"
         },
         {
           "check": "well_formed_results",
           "passed": true,
-          "detail": "8 of 8 results have a title and an absolute http(s) URL"
+          "detail": "9 of 9 results have a title and an absolute http(s) URL"
         },
         {
           "check": "params_echo",
@@ -477,7 +477,7 @@
       ],
       "response": {
         "verdict": "UNKNOWN",
-        "detail": "returned 8 results for a phrase with no matches: these are Google's substitutes for the words without quotes, and the response does not say so; a finding"
+        "detail": "returned 9 results for a phrase with no matches: these are Google's substitutes for the words without quotes, and the response does not say so; a finding"
       },
       "billing": {
         "verdict": "PASS",

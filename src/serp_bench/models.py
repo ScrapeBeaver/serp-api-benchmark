@@ -200,6 +200,9 @@ class Record(BaseModel):
     # intervals after the first provider. None in records written before 2026-11-25, when
     # every provider received a task at the same instant.
     position: int | None = None
+    # Which of our accounts at the provider was asked, from 1, when keys of several are set.
+    # None with one account, which is every record written before 2026-12-02.
+    account: int | None = None
     provider: str
     provider_status: str  # draft | conformance | shadow | published, at the time of the run
     adapter_version: str

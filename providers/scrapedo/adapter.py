@@ -45,6 +45,10 @@ class ScrapeDo(Provider):
             # The cache is on by default and would answer a repeated search from memory for
             # six hours. The benchmark measures a search, so it is switched off.
             "cache": "false",
+            # Google's redirect links replaced with the addresses they lead to, at no extra
+            # cost. The documentation gives it as the default; it is sent all the same, so
+            # the request does not depend on what the default is.
+            "resolveGoto": "true",
         }
         if task.device is Device.mobile:
             params["device"] = "mobile"
