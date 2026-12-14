@@ -370,8 +370,9 @@ def test_the_summary_says_who_offers_each_feature_and_how_it_went(specs):
     ]
     summary = build_summary(records, [config], now=DAY, preview=True)
     assert summary["features"] == [
-        {"id": "city", "name": "Search in a city", "measured": True},
-        {"id": "week", "name": "Past week only", "measured": True},
+        {"id": "city", "name": "Geo-location: city", "measured": True},
+        {"id": "week", "name": "Time filter: past week", "measured": True},
+        {"id": "mobile", "name": "Mobile results", "measured": True},
     ]
     provider = summary["providers"][0]
     features = provider["features"]
@@ -383,3 +384,17 @@ def test_the_summary_says_who_offers_each_feature_and_how_it_went(specs):
     assert provider["repeatability"]["30"]["value"] is None
     # the main table is still the main table: two searches, not the feature or the repeat
     assert provider["windows"]["30"]["tasks"] == 2
+
+
+def test_mobile_searches_are_counted_like_a_feature_with_nothing_to_apply():
+    """Methodology 0.3: the figures of the mobile searches stand apart from the main table."""
+    phone = [
+        record(
+            task=f"mobile-{i}", query_id=f"q-{i}", pool="mobile", feature="mobile", headline=False
+        )
+        for i in range(3)
+    ]
+    desktop = [record(task=f"core-{i}", query_id=f"q-{i}") for i in range(9)]
+    figures = feature_figures("mobile", [*phone, *desktop])
+    assert figures["tasks"] == 3 and figures["success"][3:] == [3, 3]
+    assert figures["applied"] is None  # a device: there is no filter to see at work

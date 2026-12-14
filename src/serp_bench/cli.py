@@ -332,7 +332,14 @@ def _log_record(record: Record) -> None:
             lag += " (LATE: our stand)"
     last = record.checks[-1] if record.checks else None
     if record.outcome == OUTCOME_DELIVERED:
-        reason = f"{record.organic_count} results"
+        on_google = sum(1 for result in record.results if result.wrapper)
+        reason = f"{record.organic_count} results, {on_google} still Google links"
+        if record.resolve_ms is not None:
+            before = sum(1 for result in record.results_search or [] if result.wrapper)
+            reason += (
+                f" ({before} after the search; follow-up {record.resolve_ms / 1000:.1f} s, "
+                f"{record.resolve_requests} requests)"
+            )
     elif record.outcome == OUTCOME_VOID:
         reason = f"{record.void_reason}: {last.detail if last else ''}"
     else:
@@ -404,6 +411,9 @@ def cmd_run(args: argparse.Namespace) -> int:
     # The order in which each task reaches the providers, drawn for this run.
     order = provider_order(config, day, run_index, [p.id for p in providers], seed=args.seed)
     providers = sorted(providers, key=lambda provider: order.index(provider.id))
+    for provider in providers:
+        # The link options of a search belong to the methodology of the day, like the limits.
+        provider.two_step = config.limits.resolve_budget_seconds > 0
 
     limits = config.limits
     interval = limits.dispatch_interval_seconds if args.interval is None else args.interval
@@ -471,12 +481,19 @@ def cmd_run(args: argparse.Namespace) -> int:
         f"{len(tasks)} tasks from pools {', '.join(pools)}; one task every {interval:g} s {how}; "
         f"time limit {limits.timeout_seconds:g} s; at most "
         f"{limits.max_in_flight_per_provider} of our requests in flight per provider; "
-        "no retries",
+        "no retries; "
+        + (
+            f"up to {limits.resolve_budget_seconds:g} s for a provider's follow-up on links "
+            "a page left unresolved"
+            if limits.resolve_budget_seconds
+            else "no follow-up for unresolved links"
+        ),
         tasks=len(tasks),
         pools=pools,
         interval_seconds=interval,
         timeout_seconds=limits.timeout_seconds,
         max_in_flight=limits.max_in_flight_per_provider,
+        resolve_budget_seconds=limits.resolve_budget_seconds,
         provider_order=order if stagger else None,
         about_seconds=round((ticks + (len(order) - 1 if stagger else 0)) * interval),
     )
@@ -497,6 +514,7 @@ def cmd_run(args: argparse.Namespace) -> int:
                     on_record=_log_record,
                     max_control_repeats=controls,
                     stagger=stagger,
+                    resolve_budget=limits.resolve_budget_seconds,
                 )
             )
         except KeyboardInterrupt:

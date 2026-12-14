@@ -68,6 +68,7 @@ capabilities:
   raw_html: true                    # the HTML result type
   ai_overview: true                 # `load_async_ai_overview`
   ai_overview_more: parameter       # `load_async_ai_overview`
+  link_resolution: option_and_endpoint   # `resolve_goto_urls`, then the Goto URL Converter ($0.001 a task)
 
 billing:
   - effective_from: 2026-11-12
@@ -265,6 +266,6 @@ billing:
 # * `x-ratelimit-limit: 10000` in the response headers.
 
 adapter:
-  version: "1"
+  version: "2"                    # 2: `resolve_goto_urls` is sent, then the Goto URL Converter (2026-12-14)
   base_url: https://api.dataforseo.com
   base_url_env: DATAFORSEO_BASE_URL

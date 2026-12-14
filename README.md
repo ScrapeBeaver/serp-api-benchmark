@@ -59,8 +59,8 @@ Until those exist there are no results here, and nothing in this repository rank
    timetable is recorded, and so is the provider's place in the order. (Until 2026-11-25
    every provider received a task at the same instant.)
 4. **Pages in order, repeats on time.** One core search of the run is turned page by page:
-   pages 2 to 5 follow its first page in order, 75 seconds apart, so the next page is never
-   asked for while the one before may still be on its way. Five searches of the run are
+   pages 2 to 5 follow its first page in order, 315 seconds apart (75 until 2026-12-15), so
+   the next page is never asked for while the one before may still be on its way. Five searches of the run are
    asked again from the same provider exactly five minutes after the first time (see
    [Repeatability](#repeatability)). After the last task, a first page of the main table
    that matched no other provider's page is asked for once more from the same provider (a
@@ -69,8 +69,18 @@ Until those exist there are no results here, and nothing in this repository rank
 5. **One attempt.** No retries, no redirects followed. What a single call returns is what
    is measured; a provider's own retries inside that call are part of its answer.
 6. **One clock.** The runner times every provider the same way: from sending the request
-   to the response headers, and to the last byte of the body. The time limit is 60 seconds.
-7. **A record per request.** One line of JSON per (task, provider), written as the run
+   to the response headers, and to the last byte of the body. The time limit is 300
+   seconds (60 until 2026-12-15).
+7. **Then the links, on a clock of their own.** Where a delivered page still has links
+   that point at Google's own redirect (`/goto?url=...`) and the provider offers something
+   for them (a second endpoint, or the same answer asked for again once Google has let go
+   of the links), the runner asks for it right away, as the provider documents it, for at
+   most 300 seconds. The adapter says what to ask and reads the answers; the runner sends
+   and times them. The search's outcome and its time stay the search's own: the follow-up
+   is recorded beside them (`resolve_ms`, `resolve_requests`, and the page as the search
+   returned it in `results_search`). A provider that offers nothing gets no follow-up, and
+   a page with nothing left to resolve needs none. Since 2026-12-16.
+8. **A record per request.** One line of JSON per (task, provider), written as the run
    goes. Everything reported is computed from those lines.
 
 ### Void: our problems are not a provider's failures
@@ -204,6 +214,45 @@ recomputed by anyone.
   documents Google's Web tab (`udm=14`). Nothing about it was measured, so the list is
   gone from the summary and the page, and the capability from the provider files.
 
+- **2026-12-16. Methodology 0.3: every provider's own way to resolve links is used, the
+  time limit is five minutes, and mobile results are measured.** The configuration of
+  2026-11-26 to 2026-12-15 is kept as `bench-0.2.yaml`. From 00:00 UTC of 2026-12-16:
+
+  - **Resolved URLs counts the page as it ended.** Google hands most result links out as
+    its own redirects and lets go of them only after a wait. Providers answer this in
+    different ways: some resolve inside the search, some offer an option, some a second
+    endpoint. Until now a provider was sent one request and judged on it, which measured
+    the defaults and not what a customer can get. Now the search is sent with the
+    provider's option on, and the links it still leaves are asked for the provider's own
+    way. The share after that is `Resolved URLs`; the share of the search alone is shown
+    next to it. Step 3 (poisoned results) is judged on the page as it ended, so more
+    pages get a verdict.
+  - **What is used, per provider** (`link_resolution` in its `provider.yaml`):
+    ScrapeBeaver `resolve_links` and `/v1/resolve`; Serper `resolveLinks` and `/resolve`;
+    DataForSEO `resolve_goto_urls` and the Goto URL Converter; Scrape.do its
+    `/plugin/google/goto` endpoint; Scrapingdog its Google Goto API; Bright Data the
+    `x-unblock-resolve-links` header. ScrapingBee, Oxylabs, SerpApi, Decodo and ScraperAPI
+    document neither an option nor an endpoint: they are judged on their search, as before.
+  - **Scrape.do's search is sent with `resolveGoto=false`.** Its link endpoint refuses a
+    link that the search has already tried to resolve (measured on 2026-12-14: 0 of 34
+    links after a search with the option on, 7 of 7 after one with it off), and the option
+    alone resolved one or two links of a page. So every link goes to the endpoint, and
+    Scrape.do's share for the search alone is zero by construction.
+  - **Two times.** The median and the 95th percentile are given for the search alone, and
+    for the search together with its follow-up. They are equal where no page needed one.
+  - **The time limit of a search is 300 seconds, not 60.** A provider that waits for
+    Google inside the search is no longer cut off for it. Its time shows the wait.
+    The follow-up has 300 seconds more. Pages of the paged search are 315 seconds apart.
+  - **"Answered within 10 seconds" is no longer published** as a headline figure. The two
+    medians and the two 95th percentiles say more about a provider that trades time for
+    links. Records still carry every time.
+  - **Mobile results.** Twenty of the forty core searches a day are also asked for as a
+    phone would (`device: mobile`), the other twenty the next day. A provider that does
+    not offer mobile results is not sent them. They are reported apart from the main
+    table, which stays desktop.
+  - **A run takes about half an hour** instead of eleven minutes, because the pages of
+    the paged search wait out the longer time limit.
+
 ## Several accounts at one provider
 
 A key variable may list the keys of several of our accounts at one provider, separated by
@@ -258,6 +307,9 @@ The checks run in this order. The first one that fails names the outcome; a requ
 | Delivered within T seconds | A usable answer came back within T seconds. Slow answers and failures both count against it. | `delivered records with total_ms <= T x 1000 / Tasks` |
 | Latency, delivered only | How long delivered answers took, from sending the request to the last byte of the body. Failures are not in this figure, so read it next to Delivered. | `quantile of total_ms over delivered records` |
 | Time to a delivered answer, all tasks | The shortest wait after which at least that share of ALL tasks had a usable answer, a failure counting as never answered. It is 'not reached' when fewer tasks than that were delivered, and it always agrees with the deadline shares: p95 is at most 30 s exactly when at least 95% of all tasks were delivered within 30 s. | `inverse of the empirical distribution of total_ms over Tasks, with total_ms = infinity for a failure` |
+| Resolved URLs | The share of result links, over the delivered pages, that point at a website and not at Google's own redirect. Counted on the page as it ended: after the search, and after the follow-up where the provider offers one. The same share on the pages as the search alone returned them is given next to it. | `links that are not Google's redirect / links, over delivered records; `results` for the page as it ended, `results_search` for the search alone` |
+| Follow-up for unresolved links | What a provider offers besides the search for the links a page still has as Google's own: a second endpoint, or the search's answer asked for again once the links are ready. It is asked right after a delivered search, as the provider documents it, for a limited time. It never changes whether the search was delivered or how long the search took. | `resolve_ms: from the search's answer to the last answer of the follow-up, waits included` |
+| Latency with the follow-up, delivered only | How long it took until the links of a delivered page were as resolved as they got: the search plus its follow-up. Equal to the latency of the search for a page that needed no follow-up. | `quantile of total_ms + resolve_ms (0 without a follow-up) over delivered records` |
 | Units the responses say were charged | The sum of what each response itself reports as charged, where it says. This is measured, as opposed to the prices a provider declares. | `sum of billed_units over records where it is stated` |
 
 ### Methods
@@ -334,8 +386,8 @@ its searches and has no figure for it, which is not a failure.
 
 | Feature | The search | The feature is at work when |
 |---|---|---|
-| Search in a city | One search of `queries/city.yaml` per run: an everyday search that names no place, placed in a city | At least half of the first ten results name the city, in the address, the title or the snippet |
-| Past week only | One core search of the run, with the past-week filter on | At most half of its first ten results are also on the same provider's page of the same search without the filter, in the same run |
+| Geo-location: city | One search of `queries/city.yaml` per run: an everyday search that names no place, placed in a city | At least half of the first ten results name the city, in the address, the title or the snippet |
+| Time filter: past week | One core search of the run, with the past-week filter on | At most half of its first ten results are also on the same provider's page of the same search without the filter, in the same run |
 
 `Applied` is the share of the delivered answers that show the feature at work, out of
 those where it can be told (`summary.feature_figures`). A provider that takes the
@@ -445,9 +497,9 @@ ever logged.
 ## Configuring what is sent: `bench.yaml`
 
 ```yaml
-methodology_version: "0.2"
-starts: 2026-11-26        # in force from 00:00 UTC of this day
-previous: bench-0.1.yaml  # the configuration of the days before it
+methodology_version: "0.3"
+starts: 2026-12-16        # in force from 00:00 UTC of this day
+previous: bench-0.2.yaml  # the configuration of the days before it
 providers: [scrapebeaver]
 
 schedule:
@@ -480,6 +532,11 @@ pools:
     source: queries/city.yaml
     per_day: 3
     feature: city
+  mobile:
+    from: core            # searches of the core list, asked for as a phone would
+    per_day: 20           # half of the list a day
+    device: mobile
+    feature: mobile       # not sent to a provider without mobile results
 
 repeats:
   after_seconds: 300      # the same search again, from the same provider
@@ -487,10 +544,11 @@ repeats:
   later_pages: 2          # of the pages of its paged search
 
 limits:
-  timeout_seconds: 60
+  timeout_seconds: 300
+  resolve_budget_seconds: 300  # for the follow-up of a delivered search's links; 0 = none
   dispatch_interval_seconds: 15
   stagger_providers: true # one provider after another, in an order drawn for the run
-  max_in_flight_per_provider: 5
+  max_in_flight_per_provider: 21
   max_tasks_per_provider_per_run: 60
 ```
 
@@ -585,7 +643,7 @@ One JSON object per line, gzip-compressed, `schema_version: 1`.
 | `pool`, `headline` | The pool the task came from, and whether it feeds the main figures |
 | `task_id`, `query_id`, `query` | The task and the query |
 | `country`, `locale`, `device`, `page`, `location`, `time_range` | What was asked for; `time_range` is `week` for a search of the past week only |
-| `feature` | The feature a task of a feature pool measures (`city`, `week`) |
+| `feature` | The feature a task of a feature pool measures (`city`, `week`, `mobile`) |
 | `repeat_of` | For a repeat: the task id of the search it asks for again |
 | `position` | The provider's place in the run's order: a task reaches it this many intervals after the first provider. Null before 2026-11-26 |
 | `account` | Which of our accounts at the provider was asked, counted from 1, when keys of several are set. Null with one account, which is every record before 2026-12-02 |
@@ -599,6 +657,8 @@ One JSON object per line, gzip-compressed, `schema_version: 1`.
 | `checks` | The ordered checks that led to the outcome, each with what it saw |
 | `organic_count` | How many organic results the answer had |
 | `results` | For each result: `pos`, `host`, `url_hash`, `on_google`, `wrapper`, `well_formed`, `title_hash` |
+| `results_search` | The same list as the search itself returned it, when a follow-up for its links ran; `results` is then the page after it. Null without a follow-up, and in records written before 2026-12-16 |
+| `resolve_ms`, `resolve_requests` | The follow-up: from the search's answer to its last answer, waits included, and how many requests it took. Null without one |
 | `place_named` | With a place asked for: how many of the first ten results name it |
 | `provider_request_id` | The provider's own id for the request, when it gives one |
 | `billed_units` | The units the response itself says were charged, when it says |

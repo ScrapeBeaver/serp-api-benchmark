@@ -20,7 +20,8 @@ BENCH = ROOT / "bench.yaml"
 # The shipped bench.yaml is in force from its `starts`. A day before that is planned from the
 # file it names as `previous`, so a test that means one of the two says which day it is.
 DAY = dt.date(2026, 11, 12)  # the configuration before: bench-0.1.yaml
-NEW_DAY = dt.date(2026, 11, 26)  # the first day of the shipped bench.yaml
+NEW_DAY = dt.date(2026, 11, 26)  # the first day of methodology 0.2: bench-0.2.yaml
+V3_DAY = dt.date(2026, 12, 16)  # the first day of the shipped bench.yaml, methodology 0.3
 
 
 @pytest.fixture(autouse=True)

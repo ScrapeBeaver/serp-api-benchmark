@@ -55,15 +55,25 @@ RUN_FIGURES: tuple[str, ...] = (
     "tasks",
     "success",
     "resolved",
+    "resolved_search",
     "resolved_pages",
     "poisoned",
     "ai_overview",
     "p50",
     "p95",
+    "p50_resolved",
+    "p95_resolved",
 )
 
 # The day-by-day figures that are shares, and so have a 95% interval to draw around them.
-DAILY_SHARES: tuple[str, ...] = ("success", "resolved", "resolved_pages", "poisoned", "ai_overview")
+DAILY_SHARES: tuple[str, ...] = (
+    "success",
+    "resolved",
+    "resolved_search",
+    "resolved_pages",
+    "poisoned",
+    "ai_overview",
+)
 
 # Repeatability is shown once each of its two halves rests on this many pairs of pages.
 REPEATABILITY_MIN_PAIRS = 20
@@ -74,8 +84,13 @@ FILTER_SAME_SHARE = 0.5
 # The features that not every provider offers: the capability that declares each, and
 # whether the benchmark measures it or only says who offers it.
 FEATURES: tuple[tuple[str, str, str, bool], ...] = (
-    ("city", "Search in a city", "city_location", True),
-    ("week", "Past week only", "time_filter", True),
+    ("city", "Geo-location: city", "city_location", True),
+    ("week", "Time filter: past week", "time_filter", True),
+    # Measured since methodology 0.3 (2026-12-16): the core searches asked for as a phone
+    # would. Not a filter of the search, but handled the same way: a provider without
+    # mobile results is not sent the search, and the figures stand apart from the main
+    # table, which a page can show beside it as the other device.
+    ("mobile", "Mobile results", "mobile", True),
 )
 
 # The request shapes whose cost is shown next to a plain desktop search.
@@ -131,10 +146,28 @@ def resolved(record: Record) -> bool:
     return not any(result.wrapper for result in record.results)
 
 
-def link_counts(records: Iterable[Record]) -> tuple[int, int]:
-    """Step 2 by links: (resolved organic results, organic results) over these pages."""
-    links = [result for record in records for result in record.results]
+def link_counts(records: Iterable[Record], *, search: bool = False) -> tuple[int, int]:
+    """Step 2 by links: (resolved organic results, organic results) over these pages.
+
+    The pages are taken as they ended, after the provider's follow-up where there was one.
+    With `search` they are taken as the search itself returned them."""
+    links = [
+        result
+        for record in records
+        for result in (
+            record.results_search
+            if search and record.results_search is not None
+            else record.results
+        )
+    ]
     return sum(1 for link in links if not link.wrapper), len(links)
+
+
+def _seconds(records: Iterable[Record], *, resolved: bool = False) -> list[float]:
+    """How long each of these answers took: the search alone, or with `resolved` the search
+    and the follow-up for its links together (the same number when there was no follow-up)."""
+    times = (r.resolved_ms if resolved else r.total_ms for r in records)
+    return [ms / 1000 for ms in times if ms is not None]
 
 
 Verdicts = Mapping[Key, Verdict]
@@ -162,6 +195,17 @@ def measure(
     narrower than it should be. `resolved_pages` is the share of delivered pages where
     every link is resolved.
 
+    Both are counted on the pages as they ended: after the search, and after whatever the
+    provider offers for the links the search left as Google's own (the follow-up).
+    `resolved_search` is the same share on the pages as the search alone returned them, and
+    `followed_up` the share of delivered pages that had a follow-up at all. The two are
+    equal for a provider whose search resolves everything, or which offers nothing more.
+
+    Time is reported the same two ways. `p50` and `p95` are of the search alone, from
+    sending it to the last byte of its answer. `p50_resolved` and `p95_resolved` add the
+    follow-up of each page to its search: the time until the links were as resolved as
+    they got. Again the same numbers when no page needed a follow-up.
+
     `verdicts` are the step-3 verdicts (`poison.judge`). The steps are a funnel, so step 3
     is counted on the pages that passed step 2 whole: the poisoned share is poisoned pages
     out of the fully resolved pages that got a verdict either way. Pages that could not be
@@ -179,7 +223,8 @@ def measure(
     records = list(records)
     counted = [r for r in records if r.outcome != OUTCOME_VOID]
     delivered = [r for r in counted if r.outcome == OUTCOME_DELIVERED]
-    seconds = [r.total_ms / 1000 for r in delivered if r.total_ms is not None]
+    seconds = _seconds(delivered)
+    seconds_resolved = _seconds(delivered, resolved=True)
     good = [r for r in delivered if resolved(r)]
     step3 = Counter(_verdict(r, verdicts or {}) or UNJUDGED for r in good)
     had_one = [r for r in delivered if (r.run_id, r.task_id) in (overviews or ())]
@@ -194,6 +239,10 @@ def measure(
             sorted(Counter(r.outcome for r in counted if r.outcome != OUTCOME_DELIVERED).items())
         ),
         "resolved": _share(*link_counts(delivered)),
+        "resolved_search": _share(*link_counts(delivered, search=True)),
+        "followed_up": _share(
+            sum(1 for r in delivered if r.resolve_ms is not None), len(delivered)
+        ),
         "resolved_pages": _share(len(good), len(delivered)),
         "poisoned": _share(step3[POISONED], step3[CLEAN] + step3[POISONED]),
         "unjudged": _share(step3[UNJUDGED], len(good)) if verdicts else None,
@@ -201,6 +250,8 @@ def measure(
         "ai_overview_chars": [texts[len(texts) // 2], len(texts)] if texts else None,
         "p50": _percentile(seconds, 50),
         "p95": _percentile(seconds, 95),
+        "p50_resolved": _percentile(seconds_resolved, 50),
+        "p95_resolved": _percentile(seconds_resolved, 95),
     }
     figures.update(dict.fromkeys(NOT_MEASURED_YET))
     return figures
@@ -313,7 +364,8 @@ def feature_figures(feature: str, records: Iterable[Record]) -> dict[str, Any]:
     counted = [r for r in rows if r.outcome != OUTCOME_VOID]
     delivered = [r for r in counted if r.outcome == OUTCOME_DELIVERED]
     told = [flag for flag in (_applied(r, plain) for r in delivered) if flag is not None]
-    seconds = [r.total_ms / 1000 for r in delivered if r.total_ms is not None]
+    seconds = _seconds(delivered)
+    seconds_resolved = _seconds(delivered, resolved=True)
     return {
         "tasks": len(counted),
         "void": len(rows) - len(counted),
@@ -323,8 +375,11 @@ def feature_figures(feature: str, records: Iterable[Record]) -> dict[str, Any]:
         ),
         "applied": _share(sum(told), len(told)),
         "resolved": _share(*link_counts(delivered)),
+        "resolved_search": _share(*link_counts(delivered, search=True)),
         "p50": _percentile(seconds, 50),
         "p95": _percentile(seconds, 95),
+        "p50_resolved": _percentile(seconds_resolved, 50),
+        "p95_resolved": _percentile(seconds_resolved, 95),
     }
 
 
@@ -468,11 +523,14 @@ def _provider(
         for key in (
             "success",
             "resolved",
+            "resolved_search",
             "resolved_pages",
             "poisoned",
             "ai_overview",
             "p50",
             "p95",
+            "p50_resolved",
+            "p95_resolved",
             *NOT_MEASURED_YET,
         )
     }
@@ -511,6 +569,9 @@ def _provider(
         "product": config.product.name,
         # How the overview is obtained when the answer does not carry it, as declared.
         "ai_overview_more": config.capabilities.ai_overview_more,
+        # What the provider offers for Google's redirect links besides what its search
+        # resolves on its own, as declared: an option, a second endpoint, both or nothing.
+        "link_resolution": config.capabilities.link_resolution,
         "windows": {str(n): measure(within(n), verdicts, overviews) for n in WINDOWS},
         # How much of a page comes back when the same search is asked again, per window.
         "repeatability": {str(n): repeatability(all_within(n)) for n in WINDOWS},

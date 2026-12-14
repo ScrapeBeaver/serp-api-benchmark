@@ -58,6 +58,7 @@ capabilities:
   raw_html: true                  # raw HTML is one of the output formats, at the same price
   ai_overview: true               # `brd_ai_overview=2`
   ai_overview_more: parameter       # `brd_ai_overview=2`
+  link_resolution: option   # the `x-unblock-resolve-links` header; no second endpoint
 
 billing:
   - effective_from: 2026-11-12
@@ -232,6 +233,6 @@ billing:
 #   permissions than the one used for searching, so charges were not read from the account.
 
 adapter:
-  version: "1"
+  version: "2"                    # 2: the `x-unblock-resolve-links: all` header is sent (2026-12-14)
   base_url: https://api.brightdata.com
   base_url_env: BRIGHTDATA_BASE_URL

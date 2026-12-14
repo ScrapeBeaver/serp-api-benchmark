@@ -192,6 +192,7 @@ def test_scrapebeaver_request_shape(specs):
         "country": "GB",
         "locale": "en-GB",
         "device": "desktop",
+        "resolve_links": True,  # the links the page cannot give at once come from /v1/resolve
     }
     paged = provider.build_request(make_task(page=3, device=Device.mobile)).json_body
     assert (paged["start"], paged["device"]) == (20, "mobile")
@@ -213,7 +214,14 @@ def test_the_shipped_tree_has_no_stray_provider_files():
 
 # --- an adapter is a translator: it measures nothing ----------------------------------------
 
-ADAPTER_METHODS = {"build_request", "parse", "classify_error", "own_fault", "billed_units"}
+ADAPTER_METHODS = {
+    "build_request",
+    "parse",
+    "classify_error",
+    "own_fault",
+    "billed_units",
+    "follow_up",
+}
 MEASURING_MODULES = ("runner", "validate", "stats", "report", "metrics", "pricing", "records")
 
 
@@ -385,6 +393,8 @@ def test_brightdata_builds_the_documented_request(specs):
         "zone": "zone-name",
         "url": "https://www.google.com/search?q=coffee+shops+london&gl=gb&hl=en&brd_json=1",
         "format": "raw",
+        # Every result's address instead of Google's redirect, not only the first two.
+        "headers": {"x-unblock-resolve-links": "all"},
     }
     phone = provider.build_request(make_task(device=Device.mobile)).json_body["url"]
     assert phone.endswith("&brd_json=1&brd_mobile=1")
@@ -415,7 +425,12 @@ def test_serper_builds_its_request(specs):
     assert (request.method, request.url) == ("POST", "https://google.serper.dev/search")
     # The key travels in a header, never in the address or the body.
     assert request.headers["X-API-KEY"] == "secret-value"
-    assert request.json_body == {"q": "coffee shops london", "gl": "gb", "hl": "en"}
+    assert request.json_body == {
+        "q": "coffee shops london",
+        "gl": "gb",
+        "hl": "en",
+        "resolveLinks": True,
+    }
     assert provider.build_request(make_task(page=3)).json_body["page"] == 3
     placed = provider.build_request(make_task(location="Austin,Texas,United States")).json_body
     assert placed["location"] == "Austin,Texas,United States"
@@ -454,7 +469,12 @@ def test_dataforseo_builds_the_documented_request(specs):
     # HTTP Basic of login:password; one task in the array.
     assert request.headers["Authorization"] == "Basic bG9naW4tdmFsdWU6c2VjcmV0LXZhbHVl"
     assert request.json_body == [
-        {"keyword": "coffee shops london", "language_code": "en", "location_code": 2826}
+        {
+            "keyword": "coffee shops london",
+            "language_code": "en",
+            "location_code": 2826,
+            "resolve_goto_urls": True,  # the addresses behind Google's redirects, in the search
+        }
     ]
     phone = provider.build_request(make_task(device=Device.mobile)).json_body[0]
     assert phone["device"] == "mobile"
@@ -509,7 +529,9 @@ def test_scrapedo_builds_the_documented_request(specs):
         "gl": "gb",
         "hl": "en",
         "cache": "false",  # a fresh search, not a remembered one
-        "resolveGoto": "true",  # the addresses of the results, not Google's redirects
+        # The links stay as Google gave them: each goes to the link endpoint afterwards,
+        # which refuses a link the search has already tried.
+        "resolveGoto": "false",
     }
     paged = provider.build_request(make_task(page=3, device=Device.mobile)).params
     assert (paged["start"], paged["device"]) == ("20", "mobile")
@@ -634,3 +656,19 @@ def test_only_a_provider_that_takes_coordinates_needs_them(specs):
     for provider_id in ("scrapebeaver", "serpapi", "serper", "brightdata"):
         assert _keyed(specs[provider_id]).supports(named_only), provider_id
     assert not _keyed(specs["oxylabs"]).supports(named_only)  # declares no city at all
+
+
+def test_a_day_of_an_earlier_methodology_is_sent_that_methodology_s_request(specs):
+    """Before 0.3 no provider was asked to resolve links beyond what it did by itself, apart
+    from Scrape.do's option. A run of such a day (`two_step` off) sends exactly that."""
+    sent = {}
+    for name in ("scrapebeaver", "serper", "dataforseo", "scrapedo", "brightdata"):
+        provider = _keyed(specs[name])
+        provider.two_step = False
+        request = provider.build_request(make_task())
+        sent[name] = request.json_body if request.json_body is not None else request.params
+    assert "resolve_links" not in sent["scrapebeaver"]
+    assert "resolveLinks" not in sent["serper"]
+    assert "resolve_goto_urls" not in sent["dataforseo"][0]
+    assert sent["scrapedo"]["resolveGoto"] == "true"
+    assert "headers" not in sent["brightdata"]

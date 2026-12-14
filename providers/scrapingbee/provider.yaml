@@ -53,6 +53,7 @@ capabilities:
   raw_html: true                  # `add_html=true`
   ai_overview: true               # `expand_aio=true`, best effort, with `search_type=classic` or `ads`
   ai_overview_more: parameter       # `expand_aio=true`, best effort
+  link_resolution: none   # no parameter and no endpoint (documentation read on 2026-12-14)
 
 billing:
   - effective_from: 2026-11-12

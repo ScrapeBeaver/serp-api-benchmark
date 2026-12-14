@@ -1,23 +1,33 @@
-"""Scrape.do: GET /plugin/google/search (ready-made Google Search API), parsed JSON.
+"""Scrape.do: GET /plugin/google/search (ready-made Google Search API), parsed JSON, then
+GET /plugin/google/goto for each link still on Google.
 
-Documentation: https://scrape.do/documentation/google-scraper-api/search/search/
+Documentation:
+https://scrape.do/documentation/google-scraper-api/search/search/
+https://scrape.do/documentation/google-scraper-api/goto/
 """
 
 from __future__ import annotations
+
+from collections.abc import Generator
 
 from serp_bench.ai_overview import read as read_ai_overview
 from serp_bench.models import (
     Device,
     Echo,
+    FollowUp,
     HttpRequest,
     OrganicResult,
     RawResponse,
     Serp,
     Task,
 )
-from serp_bench.provider import Provider
+from serp_bench.provider import Provider, absolute_google, pending
 
 TOKEN = "SCRAPEDO_TOKEN"
+# How many times the links still unresolved are gone through: enough to fill the time the
+# benchmark gives a follow-up (`resolve_budget_seconds`), which is what ends it.
+GOTO_PASSES = 12
+GOTO_WAIT = 30.0  # seconds between two passes: Google hands a page's links out over time
 COST_HEADER = "scrape.do-request-cost"
 REQUEST_ID_HEADER = "scrape.do-request-id"
 
@@ -45,10 +55,15 @@ class ScrapeDo(Provider):
             # The cache is on by default and would answer a repeated search from memory for
             # six hours. The benchmark measures a search, so it is switched off.
             "cache": "false",
-            # Google's redirect links replaced with the addresses they lead to, at no extra
-            # cost. The documentation gives it as the default; it is sent all the same, so
-            # the request does not depend on what the default is.
-            "resolveGoto": "true",
+            # Scrape.do offers two ways to the addresses behind Google's redirect links: this
+            # option of the search, and the link endpoint (`follow_up`). They do not add up:
+            # a link the search has tried itself is refused by the endpoint afterwards
+            # ("resolve failed": 0 of 34 links over five searches on 2026-12-14), while the
+            # links of a search sent without the option all resolved there (7 of 7). The
+            # option alone resolved one or two links of a page. So the search leaves the
+            # links as Google gave them, and every one of them goes to the endpoint.
+            # Under a methodology with no follow-up the option stays on, as it was then.
+            "resolveGoto": "false" if self.two_step else "true",
         }
         if task.device is Device.mobile:
             params["device"] = "mobile"
@@ -83,6 +98,36 @@ class ScrapeDo(Provider):
             echo=Echo(query=asked.get("q"), country=asked.get("gl"), locale=asked.get("hl")),
             substituted=True if _SUBSTITUTED in state else False if state == _EXACT else None,
         )
+
+    def follow_up(
+        self, task: Task, raw: RawResponse, serp: Serp
+    ) -> Generator[FollowUp, list[RawResponse], None] | None:
+        """GET /plugin/google/goto, one link per request, 0 credits. A link Google is not
+        ready to give answers 502 and is asked for again on the next pass."""
+        return self._resolve(serp)
+
+    def _resolve(self, serp: Serp) -> Generator[FollowUp, list[RawResponse], None]:
+        wait = 0.0
+        for _ in range(GOTO_PASSES):
+            left = pending(serp)
+            if not left:
+                return
+            # One after another: "send only one request for each link at a time", and the
+            # links of one page share Google's queue.
+            for result in left:
+                request = HttpRequest(
+                    method="GET",
+                    url=f"{self.base_url}/plugin/google/goto",
+                    params={"token": self.secret(TOKEN), "url": absolute_google(result.url)},
+                )
+                (answer,) = yield FollowUp(requests=[request], wait=wait)
+                wait = 0.0
+                if answer.error or answer.status != 200:
+                    continue
+                destination = answer.json().get("destination")
+                if destination:
+                    result.url = destination
+            wait = GOTO_WAIT
 
     def billed_units(self, raw: RawResponse) -> float | None:
         """Credits charged, from the `Scrape.do-Request-Cost` header, when it is there."""

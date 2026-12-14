@@ -1,13 +1,16 @@
-"""DataForSEO: POST /v3/serp/google/organic/live/regular (Live mode, one task per call).
+"""DataForSEO: POST /v3/serp/google/organic/live/regular (Live mode, one task per call),
+then the Goto URL Converter for the links still on Google.
 
 Documentation:
 https://docs.dataforseo.com/v3/serp/google/organic/live/regular/
+https://docs.dataforseo.com/v3/appendix/goto_url_converter/
 https://docs.dataforseo.com/v3/appendix/errors/
 """
 
 from __future__ import annotations
 
 import base64
+from collections.abc import Generator
 
 from serp_bench.ai_overview import read as read_ai_overview
 from serp_bench.models import (
@@ -15,16 +18,20 @@ from serp_bench.models import (
     Device,
     Echo,
     FailureClass,
+    FollowUp,
     HttpRequest,
     OrganicResult,
     RawResponse,
     Serp,
     Task,
 )
-from serp_bench.provider import Provider
+from serp_bench.provider import Provider, absolute_google, pending
 
 LOGIN = "DATAFORSEO_LOGIN"
 PASSWORD = "DATAFORSEO_PASSWORD"
+CONVERTER_TRIES = 4  # the most the converter is asked for one page
+CONVERTER_WAIT = 20.0  # seconds between two tries
+CONVERTER_MAX_URLS = 100  # "up to 100" links per task
 
 OK = 20000
 NO_RESULTS = 40102  # "No Search Results": the search returned nothing
@@ -54,11 +61,20 @@ def _task(raw: RawResponse) -> dict:
 
 
 class DataForSEO(Provider):
+    def _auth(self) -> dict[str, str]:
+        token = base64.b64encode(f"{self.secret(LOGIN)}:{self.secret(PASSWORD)}".encode()).decode()
+        return {"Authorization": f"Basic {token}"}
+
     def build_request(self, task: Task) -> HttpRequest:
         search: dict[str, object] = {
             "keyword": task.query,
             "language_code": task.locale.split("-")[0].lower(),
         }
+        if self.two_step:
+            # Google's redirect links replaced with the addresses they lead to, inside the
+            # search, at no extra charge. The search then takes as long as Google makes a
+            # reader wait for them: "at least 40 seconds", at most 260.
+            search["resolve_goto_urls"] = True
         if task.location:
             search["location_name"] = task.location  # "London,England,United Kingdom"
         elif task.country.upper() in ISO_NUMERIC:
@@ -72,13 +88,42 @@ class DataForSEO(Provider):
             search["depth"] = task.page * 10
         if task.time_range == "week":
             search["search_param"] = "&tbs=qdr:w"  # "search results within a particular timeframe"
-        token = base64.b64encode(f"{self.secret(LOGIN)}:{self.secret(PASSWORD)}".encode()).decode()
         return HttpRequest(
             method="POST",
             url=f"{self.base_url}/v3/serp/google/organic/live/regular",
-            headers={"Authorization": f"Basic {token}"},
+            headers=self._auth(),
             json_body=[search],  # an array of tasks; a Live call takes exactly one
         )
+
+    def follow_up(
+        self, task: Task, raw: RawResponse, serp: Serp
+    ) -> Generator[FollowUp, list[RawResponse], None] | None:
+        """The Goto URL Converter, for the links the search itself did not resolve: Google's
+        redirects go in, each comes back with its address, or with null while Google is
+        not ready. One task per call, charged apart from the search."""
+        return self._convert(serp)
+
+    def _convert(self, serp: Serp) -> Generator[FollowUp, list[RawResponse], None]:
+        wait = 0.0
+        for _ in range(CONVERTER_TRIES):
+            left = pending(serp)[:CONVERTER_MAX_URLS]
+            if not left:
+                return
+            request = HttpRequest(
+                method="POST",
+                url=f"{self.base_url}/v3/appendix/goto_url_converter",
+                headers=self._auth(),
+                json_body=[{"goto_urls": [absolute_google(result.url) for result in left]}],
+            )
+            (answer,) = yield FollowUp(requests=[request], wait=wait)
+            if answer.error or answer.status != 200:
+                return
+            real = {item["goto"]: item.get("url") for item in _task(answer).get("result") or []}
+            for result in left:
+                address = real.get(absolute_google(result.url))
+                if address:
+                    result.url = address
+            wait = CONVERTER_WAIT
 
     def parse(self, raw: RawResponse) -> Serp:
         task = _task(raw)

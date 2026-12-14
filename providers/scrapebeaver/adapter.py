@@ -1,25 +1,31 @@
-"""ScrapeBeaver: POST /v1/search/light.
+"""ScrapeBeaver: POST /v1/search/light, then /v1/resolve for the links still on Google.
 
-Documentation: https://scrapebeaver.com/docs/google-search/request-and-response
+Documentation:
+https://scrapebeaver.com/docs/google-search/request-and-response
+https://scrapebeaver.com/docs/resolve-links
 """
 
 from __future__ import annotations
+
+from collections.abc import Generator
 
 from serp_bench.ai_overview import read as read_ai_overview
 from serp_bench.models import (
     VOID_AUTH_OR_CREDITS,
     Echo,
     FailureClass,
+    FollowUp,
     HttpRequest,
     OrganicResult,
     RawResponse,
     Serp,
     Task,
 )
-from serp_bench.provider import Provider
+from serp_bench.provider import Provider, pending
 from serp_bench.uule import uule
 
 API_KEY = "SCRAPEBEAVER_API_KEY"
+RESOLVE_POLLS = 20  # the most the resolve endpoint is asked for one page
 
 
 class ScrapeBeaver(Provider):
@@ -30,6 +36,10 @@ class ScrapeBeaver(Provider):
             "locale": task.locale,
             "device": task.device.value,
         }
+        if self.two_step:
+            # The links the page cannot give at once are resolved after the answer, at no
+            # charge, and collected from /v1/resolve (`follow_up`).
+            body["resolve_links"] = True
         if task.page > 1:
             body["start"] = (task.page - 1) * 10  # 0 is page 1, 10 is page 2
         if task.location:
@@ -62,6 +72,46 @@ class ScrapeBeaver(Provider):
             provider_request_id=(data.get("search_metadata") or {}).get("id"),
             echo=Echo(query=used.get("q"), country=used.get("gl"), locale=used.get("hl")),
         )
+
+    def follow_up(
+        self, task: Task, raw: RawResponse, serp: Serp
+    ) -> Generator[FollowUp, list[RawResponse], None] | None:
+        """GET /v1/resolve/{id} until the links of the search are there. Free of charge."""
+        meta = raw.json().get("search_metadata") or {}
+        return self._resolve(serp, str(meta["id"]), meta) if meta.get("id") else None
+
+    def _resolve(
+        self, serp: Serp, search_id: str, meta: dict
+    ) -> Generator[FollowUp, list[RawResponse], None]:
+        headers = {"X-API-Key": self.secret(API_KEY)}
+        poll = HttpRequest(
+            method="GET", url=f"{self.base_url}/v1/resolve/{search_id}", headers=headers
+        )
+        start = HttpRequest(
+            method="POST",
+            url=f"{self.base_url}/v1/resolve",
+            headers=headers,
+            json_body={"id": search_id},
+        )
+        # A search that is resolving its links says so (`resolve_status`) and when to ask
+        # (`resolve_after`). One that says nothing has not started: POST starts it.
+        request = poll if meta.get("resolve_status") else start
+        wait = float(meta.get("resolve_after") or 0)
+        for _ in range(RESOLVE_POLLS):
+            (answer,) = yield FollowUp(requests=[request], wait=wait)
+            request = poll
+            if answer.error or answer.status != 200:
+                wait = 5.0  # a limit of the resolve endpoint, or a hiccup: ask again
+                continue
+            data = answer.json()
+            # Each link of the page: Google's redirect and, once known, the address behind it.
+            real = {link["link"]: link.get("url") for link in data.get("links") or []}
+            for result in serp.organic:
+                if real.get(result.url):
+                    result.url = real[result.url]
+            if not pending(serp) or data.get("retry_after") is None:
+                return
+            wait = max(1.0, float(data["retry_after"]))
 
     def classify_error(self, raw: RawResponse) -> FailureClass | None:
         """A failed search keeps the full envelope and says so in three places."""

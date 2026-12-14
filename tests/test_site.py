@@ -314,11 +314,14 @@ def test_each_provider_has_its_figures_run_by_run(summary):
         "tasks",
         "success",
         "resolved",
+        "resolved_search",
         "resolved_pages",
         "poisoned",
         "ai_overview",
         "p50",
         "p95",
+        "p50_resolved",
+        "p95_resolved",
     }
     # One run in the window: the run's figures are the window's.
     window = provider["windows"]["30"]

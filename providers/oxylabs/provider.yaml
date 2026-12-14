@@ -56,6 +56,7 @@ capabilities:
   raw_html: true                  # `output: ["html"]`, the default
   ai_overview: true               # returned inside the page; `expand_aio` expands it
   ai_overview_more: parameter       # `expand_aio`
+  link_resolution: none   # no parameter and no endpoint (documentation read on 2026-12-14)
 
 billing:
   - effective_from: 2026-11-12

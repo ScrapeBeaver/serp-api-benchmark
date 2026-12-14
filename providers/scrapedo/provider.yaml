@@ -59,6 +59,7 @@ capabilities:
   raw_html: true                  # `include_html=true`
   ai_overview: true               # in the answer when Google renders it; otherwise a second, charged call
   ai_overview_more: second_request  # /plugin/google/search/ai-overview, 5 credits
+  link_resolution: option_and_endpoint   # `resolveGoto` (the default) or GET /plugin/google/goto; the benchmark uses the endpoint
 
 billing:
   - effective_from: 2026-11-12
@@ -182,6 +183,6 @@ billing:
       plan: hobby                 # 250,000 credits a month; the free plan until 2026-11-15
 
 adapter:
-  version: "2"                    # 2: `resolveGoto=true` is sent (2026-12-02)
+  version: "3"                    # 3: `resolveGoto=false`, every link goes to /plugin/google/goto (2026-12-14)
   base_url: https://api.scrape.do
   base_url_env: SCRAPEDO_BASE_URL

@@ -38,6 +38,7 @@ capabilities:                       # none is stated on the public pages; from l
   raw_html: unknown
   ai_overview: unknown
   ai_overview_more: unknown         # the documentation of /search does not mention it
+  link_resolution: option_and_endpoint   # `resolveLinks` (the default), then POST /resolve; 0 credits
 
 billing:
   - effective_from: 2026-11-12
@@ -161,6 +162,6 @@ billing:
 # * `x-ratelimit-limit: 25` on the free credits.
 
 adapter:
-  version: "1"
+  version: "2"                    # 2: `resolveLinks` is sent, then /resolve for what is left (2026-12-14)
   base_url: https://google.serper.dev
   base_url_env: SERPER_BASE_URL

@@ -9,7 +9,7 @@ from collections import Counter
 
 import pytest
 import yaml
-from conftest import BENCH, DAY, NEW_DAY, ROOT
+from conftest import BENCH, DAY, NEW_DAY, ROOT, V3_DAY
 
 from serp_bench.config import ConfigError, load_config
 from serp_bench.models import Device
@@ -27,8 +27,40 @@ from serp_bench.queries import (
 
 @pytest.fixture
 def config():
-    """The shipped configuration: in force from NEW_DAY."""
-    return load_config(BENCH)
+    """The configuration of methodology 0.2, in force from NEW_DAY until the shipped one
+    takes over on V3_DAY. The tests of the timetable below are about its days."""
+    return load_config(BENCH).on(NEW_DAY)
+
+
+def test_the_shipped_day_adds_the_mobile_searches():
+    """Methodology 0.3: the day of 0.2 and twenty core searches asked for as a phone would,
+    marked as a feature so that a provider without mobile results is not sent them."""
+    shipped = load_config(BENCH)
+    runs = range(shipped.schedule.runs_per_day)
+    day = [task for run in runs for task in plan(shipped, ROOT, V3_DAY, run)]
+    assert len(day) == 40 + 40 + 12 + 3 + 3 + 20 + 15
+    phone = [task for task in day if task.pool == "mobile"]
+    assert len(phone) == 20 and len({task.query_id for task in phone}) == 20
+    assert {(task.device, task.feature, task.headline) for task in phone} == {
+        (Device.mobile, "mobile", False)
+    }
+    core = {query.id for query in load_query_set(ROOT / shipped.source_of("core"))}
+    assert {task.query_id for task in phone} <= core
+    # Every core search comes back on mobile every other day.
+    tomorrow = V3_DAY + dt.timedelta(days=1)
+    later = [task for run in runs for task in plan(shipped, ROOT, tomorrow, run)]
+    other = {task.query_id for task in later if task.pool == "mobile"}
+    assert other | {task.query_id for task in phone} == core
+    # The main table is what it was: the same headline searches, all of them desktop.
+    assert {task.device for task in day if task.headline} == {Device.desktop}
+
+
+def test_the_shipped_pages_of_a_search_wait_out_the_longer_time_limit():
+    shipped = load_config(BENCH)
+    assert shipped.page_gap_ticks == 21  # 300 s of time limit and one interval more
+    for run in range(shipped.schedule.runs_per_day):
+        chain = paged_search(plan(shipped, ROOT, V3_DAY, run))
+        assert {b.tick - a.tick for a, b in itertools.pairwise(chain)} == {21}
 
 
 @pytest.fixture

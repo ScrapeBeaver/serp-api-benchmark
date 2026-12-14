@@ -4,12 +4,21 @@
 # day, in which of the day's runs, with which device and results page.
 # `serp-bench plan` prints what this file adds up to.
 
-methodology_version: "0.2"
+methodology_version: "0.3"
 
 # In force from 00:00 UTC of this day. A run of an earlier day is planned from `previous`,
 # so what a day's runs are never changes in the middle of the day.
-starts: 2026-11-26
-previous: bench-0.1.yaml
+#
+# What 0.3 changes (the searches of the main table are the same as in 0.2):
+# * A search may take up to 300 s instead of 60. A provider that resolves Google's
+#   redirect links inside the search needs the time, and an address that arrives late is
+#   worth more than a timeout.
+# * The follow-up. Where a provider offers something for the links a page still has as
+#   Google's own (an option of the search, a second endpoint), the benchmark uses it, and
+#   reports the links and the time both before and after it. See `limits`.
+# * Mobile searches are measured, apart from the main table (the `mobile` pool).
+starts: 2026-12-16
+previous: bench-0.2.yaml
 
 # Providers measured by default. `--providers mock` runs the offline mock instead.
 providers: [scrapebeaver, decodo, scrapingbee, scrapingdog, brightdata, serper, oxylabs,
@@ -36,16 +45,16 @@ schedule:
 #   offers: only results of the past week (a core search of the run with the filter on),
 #   and a search placed in a city. A provider that does not offer the feature is not sent
 #   the search. Shown apart on the page, never in the main table.
+# * `mobile`: twenty of the core searches a day asked for as a phone would, so every core
+#   search comes back on mobile every other day. Not every provider offers mobile results,
+#   so, like a feature, it is shown apart and a provider without it is not sent the search.
+#   Twenty a day keeps a month inside the smallest plan a provider is measured on.
 #
 # Which searches of the wide list go on which day, and in what order, follows from the
 # date alone, so anyone can recompute what was sent. The hours of the runs move by one
 # each day, so every hour of the day is sampled within eight days.
-# (Until 2026-11-25: four runs a day, a `page2` pool, no repeats; see bench-0.1.yaml.)
-#
-# Mobile searches are not measured. Not every provider offers them, so the providers would
-# not be compared on the same searches, and the step-3 check would have too few pages of
-# the same search to compare. Whether a provider offers them, and at what price, is still
-# stated in its provider.yaml and shown on the pricing page.
+# (Until 2026-11-25: four runs a day, a `page2` pool, no repeats; see bench-0.1.yaml.
+# Until 2026-12-15: no mobile searches, a 60 s time limit, no follow-up; see bench-0.2.yaml.)
 pools:
   core:
     source: queries/core-0.2.yaml
@@ -71,6 +80,11 @@ pools:
     source: queries/city.yaml
     per_day: 3                    # one per run; the whole list every seventeen days
     feature: city
+  mobile:
+    from: core                    # the core searches, on a phone
+    per_day: 20                   # half the list a day: every search every other day
+    device: mobile
+    feature: mobile
 
 # The same search asked again from the same provider exactly five minutes later: three of
 # the run's first pages, and two of the pages of its paged search (pages 2 and 4 in one
@@ -86,11 +100,20 @@ budget:
   max_usd_per_provider_per_month: 50
 
 limits:
-  timeout_seconds: 60
+  # A search may take five minutes. Resolving Google's redirect links inside the search is
+  # slow where a provider does it (DataForSEO states up to 260 s), and the benchmark would
+  # rather wait for the addresses than record a timeout. The time is reported as it was.
+  timeout_seconds: 300
+  # After a delivered search, the provider's follow-up for the links the page still has as
+  # Google's own may take this long in all, waits included. Google hands the links of one
+  # page out over a minute or more, and an endpoint that takes them one at a time needed
+  # 166 to 172 s for a page in the trial run of 2026-12-14. Five minutes keeps a slow
+  # follow-up that works from being cut short; its time is reported as it was.
+  resolve_budget_seconds: 300
   dispatch_interval_seconds: 15       # one task every 15 s, whether or not answers are back
   stagger_providers: true             # a task goes to one provider after another, 15 s apart,
                                       # in an order drawn anew for every run
-  max_in_flight_per_provider: 5       # must exceed timeout / interval, so a slow provider is never skipped
+  max_in_flight_per_provider: 21      # must exceed timeout / interval, so a slow provider is never skipped
   max_tasks_per_provider_per_run: 60  # requests per provider per run, warm-up and control repeats included
   # Step 3: a first page that matched no other provider's page is asked for once more from
   # the same provider, after the timetable. Three a run is nine a day, the most a day has

@@ -50,8 +50,12 @@ capabilities:
   time_filter: true               # `tbs=w`
   pagination: true                # `start`, an offset
   raw_html: unknown
-  ai_overview: unknown
-  ai_overview_more: unknown         # the documentation of the endpoint does not mention it
+  # The endpoint page lists the block: "`ai_box` | object | Searches with an AI Overview.
+  # Title, text, list items and source links." In the answers the benchmark has received,
+  # the block carried `position` and `ai_is_loading` and no text (4 of 4 on 2026-12-08).
+  ai_overview: true
+  ai_overview_more: none            # the endpoint page documents no option that asks for it
+  link_resolution: none   # no parameter and no endpoint (documentation read on 2026-12-14)
 
 billing:
   - effective_from: 2026-11-12

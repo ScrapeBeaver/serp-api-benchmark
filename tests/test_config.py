@@ -7,7 +7,7 @@ import shutil
 
 import pytest
 import yaml
-from conftest import BENCH, DAY, NEW_DAY, ROOT
+from conftest import BENCH, DAY, NEW_DAY, ROOT, V3_DAY
 
 from serp_bench.config import ConfigError, Limits, Schedule, config_hash, load_config
 
@@ -43,8 +43,8 @@ def error(tmp_path, data: dict) -> str:
 
 def test_the_shipped_configuration_loads():
     config = load_config(BENCH)
-    assert config.methodology_version == "0.2" and config.schedule.runs_per_day == 3
-    assert set(config.pools) == {"core", "wide", "deep", "week", "city"}
+    assert config.methodology_version == "0.3" and config.schedule.runs_per_day == 3
+    assert set(config.pools) == {"core", "wide", "deep", "week", "city", "mobile"}
     assert [name for name, pool in config.pools.items() if pool.headline] == ["core", "wide"]
     assert config.source_of("core") == "queries/core-0.2.yaml"
     assert config.source_of("wide") == "queries/wide-0.2.yaml"
@@ -75,7 +75,15 @@ def test_the_shipped_volume_of_a_day():
         "deep": 12,  # four pages of one search, in each of three runs
         "week": 3,
         "city": 3,
+        "mobile": 20,  # half of the core list a day
     }
+    mobile = config.pools["mobile"]
+    assert (mobile.from_, mobile.device.value, mobile.feature, mobile.headline) == (
+        "core",
+        "mobile",
+        "mobile",
+        False,
+    )
     assert config.repeats is not None
     assert (config.repeats.first_pages, config.repeats.later_pages) == (3, 2)
     assert config.repeats_per_day == 15  # five a run
@@ -86,16 +94,30 @@ def test_the_shipped_timetable_settings():
     assert config.limits.stagger_providers is True
     assert config.repeats is not None and config.repeats.after_seconds == 300
     assert config.repeat_ticks == 20  # 300 s at one task every 15 s
-    assert config.page_gap_ticks == 5  # 60 s of time limit and one interval more
+    assert config.page_gap_ticks == 21  # 300 s of time limit and one interval more
+    # A search may take five minutes, the follow-up for its links three more, and neither
+    # can make the timetable skip a provider.
+    assert (config.limits.timeout_seconds, config.limits.resolve_budget_seconds) == (300, 300)
+    assert not config.limits.backpressure_possible()
+    before = config.on(NEW_DAY).limits
+    assert (before.timeout_seconds, before.resolve_budget_seconds) == (60, 0)
 
 
 def test_the_shipped_file_starts_on_a_day_and_names_the_file_before_it():
     config = load_config(BENCH)
-    assert (config.starts, config.previous) == (NEW_DAY, "bench-0.1.yaml")
-    assert config.on(NEW_DAY) is config
-    assert config.on(NEW_DAY + dt.timedelta(days=400)) is config
+    assert (config.starts, config.previous) == (V3_DAY, "bench-0.2.yaml")
+    assert config.on(V3_DAY) is config
+    assert config.on(V3_DAY + dt.timedelta(days=400)) is config
+    # The file before it is in force on its own days, and names the one before itself.
+    second = config.on(V3_DAY - dt.timedelta(days=1))
+    assert second is config.on(NEW_DAY) and second is not config
+    assert (second.methodology_version, second.starts, second.previous) == (
+        "0.2",
+        NEW_DAY,
+        "bench-0.1.yaml",
+    )
     before = config.on(NEW_DAY - dt.timedelta(days=1))
-    assert before is config.on(DAY) and before is not config
+    assert before is config.on(DAY) and before not in (config, second)
     assert before.methodology_version == "0.1" and before.schedule.runs_per_day == 4
     assert set(before.pools) == {"core", "wide", "page2"}
     assert before.repeats is None and before.limits.stagger_providers is False
@@ -414,6 +436,9 @@ def test_the_configuration_before_keeps_the_hash_in_its_published_records():
     out of the hash while a file does not use them, so the old file still hashes to it."""
     assert config_hash(load_config(ROOT / "bench-0.1.yaml"), ROOT) == "72622f54b76b"
     assert config_hash(load_config(BENCH).on(DAY), ROOT) == "72622f54b76b"
+    # The same for methodology 0.2, whose records carry this one.
+    assert config_hash(load_config(ROOT / "bench-0.2.yaml"), ROOT) == "4391af0f4306"
+    assert config_hash(load_config(BENCH).on(NEW_DAY), ROOT) == "4391af0f4306"
     assert config_hash(load_config(BENCH), ROOT) != "72622f54b76b"
 
 

@@ -12,7 +12,7 @@ import os
 import re
 import sys
 from abc import ABC, abstractmethod
-from collections.abc import Mapping
+from collections.abc import Generator, Mapping
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -22,7 +22,16 @@ import yaml
 from pydantic import ValidationError
 
 from serp_bench.contract import ProviderConfig
-from serp_bench.models import Device, FailureClass, HttpRequest, RawResponse, Serp, Task
+from serp_bench.models import (
+    Device,
+    FailureClass,
+    FollowUp,
+    HttpRequest,
+    OrganicResult,
+    RawResponse,
+    Serp,
+    Task,
+)
 
 REDACTED = "***"
 
@@ -51,6 +60,11 @@ class Provider(ABC):
         override = env.get(adapter.base_url_env) if adapter.base_url_env else None
         self.base_url = (override or adapter.base_url or "").rstrip("/")
         self.options = adapter.options
+        # Whether the links are asked for in two steps: the provider's own link option in the
+        # search, then `follow_up`. The runner sets it from the day's methodology (false while
+        # `resolve_budget_seconds` is 0), so a day measured under an earlier methodology is
+        # still sent the request of that methodology.
+        self.two_step = True
 
     # --- what an adapter implements ---------------------------------------------------
 
@@ -78,6 +92,23 @@ class Provider(ABC):
 
     def billed_units(self, raw: RawResponse) -> float | None:
         """Units this response says were charged, or None when it does not say."""
+        return None
+
+    def follow_up(
+        self, task: Task, raw: RawResponse, serp: Serp
+    ) -> Generator[FollowUp, list[RawResponse], None] | None:
+        """What the provider offers for the links a delivered search left as Google's own:
+        a second endpoint that turns them into addresses, or the search's own answer asked
+        for again once it is ready. None: it offers nothing (the default).
+
+        A generator. It yields one round of requests at a time and is sent their answers,
+        in the same order; it writes each address it learns into `serp.organic[...].url`
+        and ends when nothing is left to ask. It is called only when the page has such
+        links (`pending`), and the runner stops it when the time for follow-ups is up, so
+        whatever was written by then is what counts. Like the rest of an adapter it sends
+        nothing and measures nothing. An answer that does not have the documented shape
+        may raise KeyError, TypeError or ValueError: the follow-up ends there.
+        """
         return None
 
     def transport(self) -> httpx.AsyncBaseTransport | None:
@@ -173,6 +204,19 @@ class Provider(ABC):
             "params": {k: self.redact(v) for k, v in request.params.items()},
             "json": _redact_deep(request.json_body, self.redact),
         }
+
+
+def pending(serp: Serp) -> list[OrganicResult]:
+    """The results of a page whose link is still Google's own redirect, in page order."""
+    from serp_bench.validate import is_google_wrapper  # validate imports this module
+
+    return [result for result in serp.organic if is_google_wrapper(result.url)]
+
+
+def absolute_google(url: str) -> str:
+    """A Google redirect as an absolute address: providers pass some of them on relative
+    (`/goto?url=...`), and the endpoints that resolve them want the whole address."""
+    return f"https://www.google.com{url}" if url.startswith("/") else url
 
 
 def _listed(value: str) -> list[str]:

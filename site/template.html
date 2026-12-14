@@ -400,7 +400,7 @@ footer { padding: 24px 0 36px; font-size: 13px; color: var(--faint); }
           <p>So every answer goes through three checks, in order. Only an answer that passes all three is a <b>usable answer</b>, and that is the main number on this page.</p>
           <ol class="steps">
             <li><b>Same search, same minutes</b>From a published list, to one provider after another, 15 seconds apart, three times a day. One attempt, no retries.</li>
-            <li><b>Did it succeed?</b>A valid response within 60 seconds with at least three results.</li>
+            <li><b>Did it succeed?</b>A valid response within five minutes with at least three results.</li>
             <li><b>Are the URLs resolved?</b>Result links must point at websites, not back at google.com. We count the share of links that do.</li>
             <li><b>Is it poisoned?</b>The sites must be the ones this search usually returns, or the ones another provider got in the same minute.</li>
           </ol>
@@ -434,7 +434,7 @@ footer { padding: 24px 0 36px; font-size: 13px; color: var(--faint); }
           <h2>Step 1 · Did it succeed?</h2>
           <p>A search succeeded when all of this is true:</p>
           <ol>
-            <li>The complete response arrived within <b>60 seconds</b>.</li>
+            <li>The complete response arrived within <b>300 seconds</b> (60 seconds until 15 December 2026).</li>
             <li>The status is HTTP 2xx. We do not follow redirects.</li>
             <li>The body is valid JSON and does not report an error in the provider's own words.</li>
             <li>There are <b>at least three</b> organic results, each with a title and a full <code>http(s)</code> address.</li>
@@ -598,7 +598,7 @@ const METRICS = [
   { key: "usable", label: "Usable answers", unit: "%", hi: true, sub: "Share of all searches sent · higher is better",
     tip: "The answers you can actually use: the search succeeded, every URL is resolved and the results are not poisoned. Counted out of all searches sent. This is the main number.", formula: "searches that passed all three checks ÷ searches sent" },
   { key: "success", label: "Success rate", unit: "%", hi: true, sub: "Share of all searches sent · higher is better",
-    tip: "A valid response came back within 60 seconds on the first try, with at least three results. The number most benchmarks stop at.", formula: "successful searches ÷ searches sent" },
+    tip: "A valid response came back within five minutes on the first try, with at least three results. The number most benchmarks stop at.", formula: "successful searches ÷ searches sent" },
   { key: "resolved", label: "Resolved URLs", unit: "%", hi: true, sub: "Share of result links · higher is better",
     tip: "Google hides result addresses behind its own /goto redirect. This is the share of result links that point at the destination sites, not at google.com. Pages where every link is resolved are counted next to it.", formula: "resolved result links ÷ result links of successful pages" },
   BY_HISTORY

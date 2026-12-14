@@ -1,16 +1,28 @@
-"""Serper: POST /search.
+"""Serper: POST /search, then POST /resolve for the links still on Google.
 
 The API documentation is behind a login (https://serper.dev/). The request and the
 response below are the ones its dashboard shows; what a live call returned is recorded in
-`fixtures/`.
+`fixtures/`. The links and /resolve: https://serper.dev/google-links
 """
 
 from __future__ import annotations
 
-from serp_bench.models import Echo, HttpRequest, OrganicResult, RawResponse, Serp, Task
-from serp_bench.provider import Provider
+from collections.abc import Generator
+from typing import Any
+
+from serp_bench.models import (
+    Echo,
+    FollowUp,
+    HttpRequest,
+    OrganicResult,
+    RawResponse,
+    Serp,
+    Task,
+)
+from serp_bench.provider import Provider, pending
 
 API_KEY = "SERPER_API_KEY"
+RESOLVE_ROUNDS = 6  # the most /resolve is asked for one page
 
 
 class Serper(Provider):
@@ -20,6 +32,11 @@ class Serper(Provider):
             "gl": task.country.lower(),
             "hl": task.locale.split("-")[0].lower(),
         }
+        if self.two_step:
+            # Real addresses in place of Google's redirects, as far as the search can give
+            # them. The documented default; sent all the same, so the request does not
+            # depend on what the default is.
+            body["resolveLinks"] = True
         if task.page > 1:
             body["page"] = task.page
         if task.location:
@@ -49,6 +66,33 @@ class Serper(Provider):
             organic=organic,
             echo=Echo(query=used.get("q"), country=used.get("gl"), locale=used.get("hl")),
         )
+
+    def follow_up(
+        self, task: Task, raw: RawResponse, serp: Serp
+    ) -> Generator[FollowUp, list[RawResponse], None] | None:
+        """POST /resolve: the search's answer goes in and comes back with real addresses.
+        0 credits. Links that are not ready stay Google's, and the answer says when to send
+        it again (`retryAfter`)."""
+        return self._resolve(serp, raw.json())
+
+    def _resolve(self, serp: Serp, page: Any) -> Generator[FollowUp, list[RawResponse], None]:
+        headers = {"X-API-KEY": self.secret(API_KEY)}
+        wait = 0.0
+        for _ in range(RESOLVE_ROUNDS):
+            request = HttpRequest(
+                method="POST", url=f"{self.base_url}/resolve", headers=headers, json_body=page
+            )
+            (answer,) = yield FollowUp(requests=[request], wait=wait)
+            if answer.error or answer.status != 200:
+                return
+            page = answer.json()
+            real = {int(item["position"]): item["link"] for item in page.get("organic") or []}
+            for result in serp.organic:
+                if result.position in real:
+                    result.url = real[result.position]
+            if not pending(serp) or page.get("retryAfter") is None:
+                return
+            wait = max(1.0, float(page["retryAfter"]))
 
     def billed_units(self, raw: RawResponse) -> float | None:
         """The `credits` field of the answer, when it is there."""

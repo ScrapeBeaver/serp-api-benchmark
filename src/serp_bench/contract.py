@@ -103,6 +103,13 @@ class Capabilities(Strict):
         "unknown"
     )
     full_mode: Tri = "unknown"  # a dearer mode that returns every block of the page exists
+    # What the provider offers a customer for Google's redirect links (`/goto?url=...`) in
+    # the results, besides whatever it resolves on its own: `option` (a parameter or a
+    # header of the search), `endpoint` (a second call that turns the links into
+    # addresses), `option_and_endpoint`, or `none`. The benchmark uses what is offered.
+    link_resolution: Literal["option", "endpoint", "option_and_endpoint", "none", "unknown"] = (
+        "unknown"
+    )
 
 
 class Adapter(Strict):

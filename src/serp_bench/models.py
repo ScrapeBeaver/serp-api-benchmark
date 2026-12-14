@@ -90,6 +90,19 @@ class HttpRequest(BaseModel):
     json_body: Any | None = None
 
 
+class FollowUp(BaseModel):
+    """One round of an adapter's follow-up for the links a search left as Google's own:
+    the requests to send now, side by side. The runner sends and times them, like a search.
+
+    `wait` is how long to let pass after the answers of the round before (the search's own
+    answer, for the first round); `not_before` is a moment counted from the search's
+    answer. The round goes out once both have passed."""
+
+    requests: list[HttpRequest]
+    wait: float = 0.0
+    not_before: float = 0.0
+
+
 class RawResponse(BaseModel):
     """What came back, with the runner's timings. `error` is set when nothing usable came back."""
 
@@ -218,7 +231,17 @@ class Record(BaseModel):
     void_reason: str | None = None
     checks: list[CheckResult] = Field(default_factory=list)  # the trail that led to `outcome`
     organic_count: int | None = None
+    # The results of the page. When a follow-up ran, these are the results after it, and
+    # `results_search` keeps the page as the search itself returned it.
     results: list[ResultRef] = Field(default_factory=list)
+    # The follow-up: what the provider offers besides the search for the links the search
+    # left as Google's own (a second endpoint, or its own search answer asked for again).
+    # None in all three: the search left nothing to ask for, the provider offers nothing,
+    # or the record was written before 2026-12 (methodology 0.2 and earlier).
+    results_search: list[ResultRef] | None = None
+    # From the search's answer to the last answer of the follow-up, waits included.
+    resolve_ms: float | None = None
+    resolve_requests: int | None = None  # how many requests the follow-up took
     provider_request_id: str | None = None
     billed_units: float | None = None
     # The provider's own statement that the results are substitutes for the query asked.
@@ -231,6 +254,15 @@ class Record(BaseModel):
     # last measured request, because its first page did not match the other providers'.
     # It serves the step-3 check only and, like a warm-up, is never counted.
     control: bool = False
+
+    @property
+    def resolved_ms(self) -> float | None:
+        """From sending the search to the page as it finally is: the search, plus the
+        follow-up when there was one. Equal to `total_ms` when the search left nothing to
+        ask for."""
+        if self.total_ms is None:
+            return None
+        return self.total_ms + (self.resolve_ms or 0.0)
 
     @property
     def counts(self) -> bool:

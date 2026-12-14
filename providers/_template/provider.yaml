@@ -49,6 +49,7 @@ capabilities:                     # true | false | unknown
   raw_html: false                 # the page itself can be returned next to the JSON
   ai_overview: false              # the AI Overview is returned
   full_mode: true                 # a dearer mode that returns every block of the page exists
+  link_resolution: unknown      # option | endpoint | option_and_endpoint | none: what is offered for Google's redirect links
 
 billing:                          # a price history, oldest first; an entry dated in the future is an announced change
   - effective_from: 2026-01-01    # the first day this entry applies

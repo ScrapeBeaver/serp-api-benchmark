@@ -175,6 +175,34 @@ METRICS: tuple[Metric, ...] = (
         "infinity for a failure",
     ),
     Metric(
+        "resolved_links",
+        "Resolved URLs",
+        "The share of result links, over the delivered pages, that point at a website and "
+        "not at Google's own redirect. Counted on the page as it ended: after the search, "
+        "and after the follow-up where the provider offers one. The same share on the "
+        "pages as the search alone returned them is given next to it.",
+        "links that are not Google's redirect / links, over delivered records; `results` "
+        "for the page as it ended, `results_search` for the search alone",
+    ),
+    Metric(
+        "follow_up",
+        "Follow-up for unresolved links",
+        "What a provider offers besides the search for the links a page still has as "
+        "Google's own: a second endpoint, or the search's answer asked for again once the "
+        "links are ready. It is asked right after a delivered search, as the provider "
+        "documents it, for a limited time. It never changes whether the search was "
+        "delivered or how long the search took.",
+        "resolve_ms: from the search's answer to the last answer of the follow-up, waits included",
+    ),
+    Metric(
+        "latency_resolved",
+        "Latency with the follow-up, delivered only",
+        "How long it took until the links of a delivered page were as resolved as they "
+        "got: the search plus its follow-up. Equal to the latency of the search for a page "
+        "that needed no follow-up.",
+        "quantile of total_ms + resolve_ms (0 without a follow-up) over delivered records",
+    ),
+    Metric(
         "units_reported",
         "Units the responses say were charged",
         "The sum of what each response itself reports as charged, where it says. This is "

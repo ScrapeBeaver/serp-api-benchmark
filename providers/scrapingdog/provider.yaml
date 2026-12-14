@@ -53,6 +53,7 @@ capabilities:
   raw_html: true                  # `html=true`
   ai_overview: true               # inline when Google renders it inline, otherwise through a second call
   ai_overview_more: second_request  # /google/ai_overview, 5 credits when it succeeds
+  link_resolution: endpoint   # the Google Goto API, 0 credits; each result carries a ready-made call
 
 billing:
   - effective_from: 2026-11-12
@@ -252,6 +253,6 @@ billing:
       at once. Exceeding the concurrency of a plan returns HTTP 429.
 
 adapter:
-  version: "1"
+  version: "2"                    # 2: the links still on Google go to the Google Goto API (2026-12-14)
   base_url: https://api.scrapingdog.com
   base_url_env: SCRAPINGDOG_BASE_URL

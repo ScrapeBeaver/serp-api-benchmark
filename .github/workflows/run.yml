@@ -57,7 +57,9 @@ jobs:
     # (Settings, Secrets and variables, Actions, Variables). Starting a run by hand always works.
     if: github.event_name != 'schedule' || vars.BENCHMARK_SCHEDULE == 'on'
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    # A run takes about half an hour since methodology 0.3: a search may take five minutes,
+    # and the pages of the paged search wait that long for each other.
+    timeout-minutes: 90
     env:
       # Secrets are passed by name, one line per provider key. Add a line when a provider
       # is added. Values are never printed: the tool redacts them and logs no headers.

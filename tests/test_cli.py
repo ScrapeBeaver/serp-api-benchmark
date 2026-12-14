@@ -196,7 +196,7 @@ def test_unknown_provider_and_bad_run_are_readable_errors(tmp_path, capsys):
 
 
 def test_plan_prints_the_arithmetic(capsys):
-    assert cli.main(["plan", *CONFIG, "--date", "2026-11-26", "--run", "1", "--limit", "2"]) == 0
+    assert cli.main(["plan", *CONFIG, "--date", "2026-12-16", "--run", "1", "--limit", "2"]) == 0
     out = capsys.readouterr().out
     assert "run 0 at" in out and "moves one hour later each day" in out
     # the numbers come from bench.yaml, so the test follows it when the volume changes
@@ -380,7 +380,8 @@ def test_budget_prices_a_month_of_the_configuration(capsys):
 def test_budget_fails_when_the_cheapest_covering_plan_is_above_the_ceiling(tmp_path, capsys):
     """Enough volume to outgrow ScrapeBeaver's $25 plan: the $80 one breaks a $50 ceiling."""
     shutil.copytree(ROOT / "queries", tmp_path / "queries")
-    shutil.copy(ROOT / "bench-0.1.yaml", tmp_path)  # the file bench.yaml names as its `previous`
+    for earlier in ("bench-0.1.yaml", "bench-0.2.yaml"):  # the files before bench.yaml
+        shutil.copy(ROOT / earlier, tmp_path)
     text = (ROOT / "bench.yaml").read_text(encoding="utf-8")
     text, changed = re.subn(r"(  core:\n(?:.*\n)*?    per_day: )\d+", r"\g<1>900", text, count=1)
     assert changed == 1 and "per_day: 900" in text
@@ -394,7 +395,8 @@ def test_budget_fails_when_the_cheapest_covering_plan_is_above_the_ceiling(tmp_p
 
 def test_the_budget_ceiling_does_not_change_the_configuration_hash(tmp_path):
     shutil.copytree(ROOT / "queries", tmp_path / "queries")
-    shutil.copy(ROOT / "bench-0.1.yaml", tmp_path)
+    for earlier in ("bench-0.1.yaml", "bench-0.2.yaml"):
+        shutil.copy(ROOT / earlier, tmp_path)
     text = (ROOT / "bench.yaml").read_text(encoding="utf-8")
     (tmp_path / "bench.yaml").write_text(text, encoding="utf-8")
     before = config_hash(load_config(tmp_path / "bench.yaml"), tmp_path)

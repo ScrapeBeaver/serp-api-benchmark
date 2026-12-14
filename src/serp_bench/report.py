@@ -109,6 +109,13 @@ class ProviderReport:
     within: dict[int, Share] = field(default_factory=dict)
     latency_delivered: list[Quantile] = field(default_factory=list)
     time_to_answer: list[Quantile] = field(default_factory=list)
+    # Result links that point at a website, over the delivered pages: as the pages ended
+    # (after the provider's follow-up, where there was one) and as the search returned them.
+    resolved_links: Share = Share(0, 0)
+    resolved_links_search: Share = Share(0, 0)
+    followed_up: Share = Share(0, 0)  # delivered pages that had a follow-up
+    follow_up_requests: int = 0
+    latency_resolved: list[Quantile] = field(default_factory=list)
     units_reported: float = 0.0
     units_stated: int = 0  # responses that said what they charged
 
@@ -128,6 +135,13 @@ class ProviderReport:
             "delivered_within": {str(t): s.as_dict() for t, s in self.within.items()},
             "latency_delivered": [q.as_dict() for q in self.latency_delivered],
             "time_to_answer": [q.as_dict() for q in self.time_to_answer],
+            "resolved_links": self.resolved_links.as_dict(),
+            "resolved_links_search": self.resolved_links_search.as_dict(),
+            "follow_up": {
+                "pages": self.followed_up.as_dict(),
+                "requests": self.follow_up_requests,
+            },
+            "latency_resolved": [q.as_dict() for q in self.latency_resolved],
             "units_reported": {"sum": self.units_reported, "responses": self.units_stated},
         }
 
@@ -145,8 +159,10 @@ def summarise(records: Iterable[Record]) -> list[ProviderReport]:
         rows = by_provider[provider]
         report = ProviderReport(provider, status=rows[-1].provider_status)
         delivered_ms: list[float] = []
+        resolved_ms: list[float] = []
         all_ms: list[float] = []
         failures: Counter[str] = Counter()
+        links = links_search = direct = direct_search = followed = 0
         for record in rows:
             if record.billed_units is not None:
                 report.units_reported += record.billed_units
@@ -156,8 +172,17 @@ def summarise(records: Iterable[Record]) -> list[ProviderReport]:
                 continue
             report.tasks += 1
             report.client_lag += record.client_lag
+            if record.outcome == OUTCOME_DELIVERED:
+                first = record.results if record.results_search is None else record.results_search
+                links += len(record.results)
+                direct += sum(1 for result in record.results if not result.wrapper)
+                links_search += len(first)
+                direct_search += sum(1 for result in first if not result.wrapper)
+                followed += record.resolve_ms is not None
+                report.follow_up_requests += record.resolve_requests or 0
             if record.outcome == OUTCOME_DELIVERED and record.total_ms is not None:
                 delivered_ms.append(record.total_ms)
+                resolved_ms.append(record.total_ms + (record.resolve_ms or 0.0))
                 all_ms.append(record.total_ms)
             else:
                 all_ms.append(math.inf)
@@ -171,6 +196,10 @@ def summarise(records: Iterable[Record]) -> list[ProviderReport]:
             for deadline in DEADLINES_SECONDS
         }
         report.latency_delivered = _quantiles(delivered_ms)
+        report.latency_resolved = _quantiles(resolved_ms)
+        report.resolved_links = Share(direct, links)
+        report.resolved_links_search = Share(direct_search, links_search)
+        report.followed_up = Share(followed, len(delivered_ms))
         report.time_to_answer = _quantiles(all_ms, quantile_ecdf)
         reports.append(report)
     return reports
@@ -240,6 +269,30 @@ def _metric_lines(report: ProviderReport) -> list[tuple[str, str, str]]:
                 metric("time_to_answer").definition,
             )
         )
+    lines.append(
+        (
+            metric("resolved_links").name,
+            f"{report.resolved_links.text()}; the search alone "
+            f"{report.resolved_links_search.text()}",
+            metric("resolved_links").definition,
+        )
+    )
+    lines.append(
+        (
+            metric("follow_up").name,
+            f"{report.followed_up.text()} of the delivered pages, "
+            f"{report.follow_up_requests} requests",
+            metric("follow_up").definition,
+        )
+    )
+    for item in report.latency_resolved:
+        lines.append(
+            (
+                f"Latency p{item.p} with the follow-up, delivered only",
+                item.text(),
+                metric("latency_resolved").definition,
+            )
+        )
     units = (
         f"{report.units_reported:g} over {report.units_stated} responses that state it"
         if report.units_stated
@@ -262,6 +315,9 @@ _SUMMARY_HEADERS = [
     "Delivered",
     "Delivered within 10 s",
     "p50 delivered",
+    "Resolved URLs",
+    "search alone",
+    "p50 with follow-up",
 ]
 
 
@@ -270,10 +326,11 @@ def _summary_rows(reports: Sequence[ProviderReport]) -> list[list[str]]:
     for report in reports:
         if report.tasks == 0 and set(report.void) == {"not_supported"}:
             rows.append(
-                [_label(report), "0", str(report.void_total), "not supported", "n/a", "n/a"]
+                [_label(report), "0", str(report.void_total), "not supported", *["n/a"] * 5]
             )
             continue
         p50 = next(q for q in report.latency_delivered if q.p == 50)
+        p50_resolved = next(q for q in report.latency_resolved if q.p == 50)
         rows.append(
             [
                 _label(report),
@@ -282,6 +339,9 @@ def _summary_rows(reports: Sequence[ProviderReport]) -> list[list[str]]:
                 report.delivered.text(),
                 report.within[10].text(),
                 p50.text(),
+                report.resolved_links.text(),
+                report.resolved_links_search.text(),
+                p50_resolved.text(),
             ]
         )
     return rows

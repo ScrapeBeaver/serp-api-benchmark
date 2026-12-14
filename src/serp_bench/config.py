@@ -162,6 +162,9 @@ class Limits(_Strict):
     # Tasks are sent on a fixed timetable, one every `dispatch_interval_seconds`, whether
     # or not earlier answers have arrived.
     dispatch_interval_seconds: float = Field(default=15, ge=0)
+    # After a delivered search, the provider's follow-up for the links the search left as
+    # Google's own may take this long in all, waits included. 0 switches follow-ups off.
+    resolve_budget_seconds: float = Field(default=0, ge=0)
     # Requests to one provider may overlap up to this many. A task that would exceed it is
     # not sent to that provider and is recorded as void (client_backpressure). Skipping a
     # task because a provider is slow would under-count exactly its slow period, so the cap
@@ -369,6 +372,9 @@ def config_hash(config: BenchConfig, root: Path) -> str:
         del measured["repeats"]
     if not measured["limits"]["stagger_providers"]:
         del measured["limits"]["stagger_providers"]
+    # The same for the follow-up, added on 2026-12-14 with methodology 0.3.
+    if not measured["limits"]["resolve_budget_seconds"]:
+        del measured["limits"]["resolve_budget_seconds"]
     for pool in measured["pools"].values():
         for key in ("follows", "per_run", "pages", "time_range", "feature"):
             if pool[key] is None:

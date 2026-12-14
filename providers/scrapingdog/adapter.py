@@ -1,18 +1,31 @@
-"""Scrapingdog: GET /google (Google Search API, standard search).
+"""Scrapingdog: GET /google (Google Search API, standard search), then the Google Goto
+API for each link still on Google.
 
-Documentation: https://www.scrapingdog.com/documentation/google-search-api/
+Documentation:
+https://www.scrapingdog.com/documentation/google-search-api/
+https://www.scrapingdog.com/documentation/google-goto-api/
 """
 
 from __future__ import annotations
 
-from urllib.parse import parse_qs, urlparse
+from collections.abc import Generator
+from urllib.parse import parse_qs, urlencode, urlparse
 
 from serp_bench.ai_overview import read as read_ai_overview
-from serp_bench.models import Echo, HttpRequest, OrganicResult, RawResponse, Serp, Task
-from serp_bench.provider import Provider
+from serp_bench.models import (
+    Echo,
+    FollowUp,
+    HttpRequest,
+    OrganicResult,
+    RawResponse,
+    Serp,
+    Task,
+)
+from serp_bench.provider import Provider, pending
 from serp_bench.uule import uule
 
 API_KEY = "SCRAPINGDOG_API_KEY"
+GOTO_TRIES = 3  # the most one link is asked for
 
 # `search_information.organic_results_state`, Google's note about the result set.
 _EXACT = "results for exact spelling"
@@ -38,6 +51,48 @@ class Scrapingdog(Provider):
         if task.time_range == "week":
             params["tbs"] = "qdr:w"
         return HttpRequest(method="GET", url=f"{self.base_url}/google", params=params)
+
+    def follow_up(
+        self, task: Task, raw: RawResponse, serp: Serp
+    ) -> Generator[FollowUp, list[RawResponse], None] | None:
+        """The Google Goto API, 0 credits. A result whose link is Google's carries a
+        ready-made call to it (`google_goto_link`) and the seconds after which Google will
+        answer it (`retry_after_seconds`): the links of a page come free one after another,
+        about eight seconds apart."""
+        items = {int(item["rank"]): item for item in raw.json()["organic_results"]}
+        return self._resolve(serp, items)
+
+    def _resolve(
+        self, serp: Serp, items: dict[int, dict]
+    ) -> Generator[FollowUp, list[RawResponse], None]:
+        # Only a call to the API's own endpoint is followed, whatever the answer holds.
+        endpoint = f"{self.base_url}/google_goto?"
+        calls = []
+        for result in pending(serp):
+            item = items.get(result.position) or {}
+            link = item.get("google_goto_link")
+            if isinstance(link, str) and link.startswith(endpoint):
+                calls.append((float(item.get("retry_after_seconds") or 0), result, link))
+        for ready, result, link in sorted(calls, key=lambda call: call[0]):
+            wait = 0.0
+            for _ in range(GOTO_TRIES):
+                request = HttpRequest(method="GET", url=link)
+                # One second past the moment the answer names: asking early is refused.
+                (answer,) = yield FollowUp(requests=[request], not_before=ready + 1, wait=wait)
+                if answer.error or answer.status != 200:
+                    break
+                data = answer.json()
+                if data.get("url"):
+                    result.url = data["url"]
+                    break
+                if data.get("remaining_seconds") is not None:  # asked before the link was ready
+                    wait = float(data["remaining_seconds"]) + 1
+                elif data.get("next_link"):  # Google queued it: its next link, after the wait
+                    query = urlencode({"api_key": self.secret(API_KEY), "url": data["next_link"]})
+                    link = f"{endpoint}{query}"
+                    wait = float(data.get("will_resolve_in_seconds") or 5) + 1
+                else:
+                    break
 
     def parse(self, raw: RawResponse) -> Serp:
         data = raw.json()

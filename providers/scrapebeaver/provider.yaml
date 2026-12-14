@@ -38,6 +38,7 @@ capabilities:
   ai_overview: true
   ai_overview_more: parameter       # the overview that loads after the page can be asked for; the benchmark does not
   full_mode: false      # Google Search Advanced (POST /v1/search) is announced, not released
+  link_resolution: option_and_endpoint   # `resolve_links: true`, then GET /v1/resolve/{id}; free
 
 billing:
   - effective_from: 2026-11-11
@@ -151,7 +152,7 @@ billing:
       plan: unknown     # set when the benchmark's key is provisioned
 
 adapter:
-  version: "1"
+  version: "2"                    # 2: `resolve_links: true` is sent, then /v1/resolve (2026-12-14)
   # The production address since 2026-11-24. Until then the same service, with the same
   # account, was called at https://dev.scrapebeaver.com.
   base_url: https://api.scrapebeaver.com

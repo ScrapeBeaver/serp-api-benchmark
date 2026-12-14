@@ -21,6 +21,15 @@ Protocol
   sent to that provider and is recorded as void (`client_backpressure`): that is our
   stand's limit, shown in the report, not a failure of the provider.
 * No retries, no redirects followed. What a single call returns is what is measured.
+* The follow-up. A delivered page may still carry Google's own redirects in place of some
+  addresses. Where the provider offers something for them besides the search (a second
+  endpoint, or the search's answer asked for again), the adapter says what to ask and the
+  runner asks it, right after the search's answer, for at most `resolve_budget` seconds,
+  waits included. The search stays what it was: its outcome and its time (`total_ms`) are
+  the search's alone. The follow-up adds its own time (`resolve_ms`) and the page as it
+  ended (`results`, with `results_search` keeping the page the search returned). It does
+  not hold one of the provider's places in the timetable: a provider is never skipped
+  because we are still waiting for its links.
 * The clock is the runner's, the same for everyone: from sending the request to the
   response headers (`ttfb_ms`) and to the last byte of the body (`total_ms`). How late
   the request left compared with the timetable is recorded as `dispatch_lag_ms`.
@@ -46,6 +55,7 @@ import httpx
 from serp_bench import log
 from serp_bench.models import (
     CLIENT_LAG_THRESHOLD_MS,
+    OUTCOME_DELIVERED,
     VOID_AUTH_OR_CREDITS,
     VOID_CLIENT_BACKPRESSURE,
     VOID_NOT_SUPPORTED,
@@ -54,12 +64,14 @@ from serp_bench.models import (
     HttpRequest,
     RawResponse,
     Record,
+    ResultRef,
+    Serp,
     Task,
 )
 from serp_bench.poison import control_candidates
-from serp_bench.provider import Provider
+from serp_bench.provider import Provider, pending
 from serp_bench.records import RecordWriter
-from serp_bench.validate import Step1, judge, not_sent
+from serp_bench.validate import Step1, judge, not_sent, result_refs
 
 WARMUP_QUERY = ("warmup", "weather today", "US", "en")
 
@@ -112,6 +124,77 @@ async def send(client: httpx.AsyncClient, request: HttpRequest, timeout: float) 
     )
 
 
+@dataclass(frozen=True)
+class Resolution:
+    """What a follow-up came to: the page after it, how long it took, how many requests."""
+
+    results: list[ResultRef]
+    resolve_ms: float
+    requests: int
+
+
+async def resolve_links(
+    client: httpx.AsyncClient,
+    provider: Provider,
+    task: Task,
+    raw: RawResponse,
+    serp: Serp,
+    *,
+    budget: float,
+    timeout: float,
+) -> Resolution | None:
+    """Run the provider's follow-up for the links `serp` still has as Google's own.
+
+    None when there is nothing to do: no such link, or nothing the provider offers. The
+    adapter works on a copy of the page, so the search's own results stay as they were.
+    The clock starts at the search's answer and stops at the last answer of the follow-up;
+    a round whose wait would end after `budget` is not waited for.
+    """
+    if budget <= 0 or not pending(serp):
+        return None
+    page = serp.model_copy(deep=True)
+    steps = provider.follow_up(task, raw, page)
+    if steps is None:
+        return None
+    started = time.perf_counter()
+    last_answer = started
+    sent = 0
+    try:
+        step = next(steps)
+        while True:
+            now = time.perf_counter()
+            due = max(last_answer + step.wait, started + step.not_before, now)
+            left = started + budget - due
+            if left <= 0 or not step.requests:
+                break
+            await asyncio.sleep(due - now)
+            answers = await asyncio.gather(
+                *(send(client, request, min(timeout, left)) for request in step.requests)
+            )
+            sent += len(step.requests)
+            last_answer = time.perf_counter()
+            step = steps.send(list(answers))
+    except StopIteration:
+        pass
+    except (KeyError, TypeError, ValueError, AttributeError) as exc:
+        # An answer without the documented shape ends the follow-up, never the run. What
+        # was resolved before it stays.
+        log.warning(
+            "follow_up_unreadable",
+            f"{provider.id}: a follow-up answer did not have the documented shape "
+            f"({type(exc).__name__}); the links resolved before it are kept",
+        )
+    finally:
+        steps.close()
+    if sent == 0:
+        return None
+    return Resolution(
+        results=result_refs(page),
+        resolve_ms=round((last_answer - started) * 1000, 1),
+        requests=sent,
+    )
+
+
 def client_for(provider: Provider, timeout: float, max_connections: int) -> httpx.AsyncClient:
     """The HTTP client every provider is measured through: keep-alive, no redirects."""
     return httpx.AsyncClient(
@@ -138,6 +221,7 @@ def build_record(
     control: bool = False,
     position: int | None = None,
     account: int | None = None,
+    resolution: Resolution | None = None,
 ) -> Record:
     billed = None
     if raw is not None and raw.error is None:
@@ -181,7 +265,10 @@ def build_record(
         void_reason=step.void_reason,
         checks=step.checks,
         organic_count=step.organic_count,
-        results=step.results,
+        results=resolution.results if resolution else step.results,
+        results_search=step.results if resolution else None,
+        resolve_ms=resolution.resolve_ms if resolution else None,
+        resolve_requests=resolution.requests if resolution else None,
         provider_request_id=step.serp.provider_request_id if step.serp else None,
         substituted=step.serp.substituted if step.serp else None,
         ai_overview=step.serp.ai_overview if step.serp else None,
@@ -218,6 +305,7 @@ async def run_tasks(
     on_record: OnRecord | None = None,
     max_control_repeats: int = 0,
     stagger: bool = False,
+    resolve_budget: float = 0.0,
 ) -> list[Record]:
     """Run `tasks` against `providers`. Returns the records, which are also written as they
     are produced (in order of completion, not of dispatch).
@@ -231,12 +319,17 @@ async def run_tasks(
 
     `max_control_repeats` is how many control repeats one provider may get after the
     timetable; 0 switches them off.
+
+    `resolve_budget` is how long, in seconds, a provider's follow-up for the links of one
+    delivered page may take; 0 switches follow-ups off.
     """
     tasks = list(tasks)[: max(0, max_requests_per_provider - 1)]
     records: list[Record] = []
     if save_bodies is not None:
         save_bodies.mkdir(parents=True, exist_ok=True)
-    clients = {p.id: client_for(p, timeout, max_in_flight) for p in providers}
+    # A follow-up sends its requests while the timetable goes on, so the connections of a
+    # provider are not capped at the searches in flight alone.
+    clients = {p.id: client_for(p, timeout, max_in_flight * 4) for p in providers}
     in_flight = dict.fromkeys(clients, 0)
 
     def keep(record: Record) -> Record:
@@ -257,6 +350,7 @@ async def run_tasks(
         control: bool = False,
         position: int | None = None,
     ) -> None:
+        searching = not (warmup or control)
         try:
             # The account is fixed before the request is built: its keys go into the request.
             account = provider.account
@@ -269,6 +363,22 @@ async def run_tasks(
                 name = f"{task.task_id}.{provider.id}{'.control' if control else ''}.body"
                 (save_bodies / name).write_bytes(raw.body)
             step = judge(provider, task, raw, timeout=timeout, dispatch_lag_ms=lag)
+            # The search has answered: its place in the timetable is free again, whatever
+            # the follow-up goes on to do.
+            if searching:
+                in_flight[provider.id] -= 1
+                searching = False
+            resolution = None
+            if step.outcome == OUTCOME_DELIVERED and step.serp is not None and not warmup:
+                resolution = await resolve_links(
+                    clients[provider.id],
+                    provider,
+                    task,
+                    raw,
+                    step.serp,
+                    budget=resolve_budget,
+                    timeout=timeout,
+                )
             # A key that is refused or out of credit is our problem and the request stays void:
             # nothing is sent again. The requests after it go to the next account, if there is one.
             if step.void_reason == VOID_AUTH_OR_CREDITS and provider.next_account(account):
@@ -291,10 +401,11 @@ async def run_tasks(
                     control=control,
                     position=position,
                     account=account + 1 if provider.accounts > 1 else None,
+                    resolution=resolution,
                 )
             )
         finally:
-            if not (warmup or control):
+            if searching:
                 in_flight[provider.id] -= 1
 
     pending: dict[asyncio.Task[None], tuple[Provider, Task, str]] = {}
