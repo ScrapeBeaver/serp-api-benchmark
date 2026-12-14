@@ -1,5 +1,5 @@
-# What was measured from 2026-11-26 to 2026-12-15: methodology 0.2. `bench.yaml` names this
-# file as its `previous`, so a run of a day before 2026-12-16 is still planned from it, and
+# What was measured from 2026-11-26 to 2026-12-14: methodology 0.2. `bench.yaml` names this
+# file as its `previous`, so a run of a day before 2026-12-15 is still planned from it, and
 # the days already recorded can be recomputed. Do not edit: it is a record.
 #
 # A pool is a named stream of tasks: where its queries come from, how many are sent per

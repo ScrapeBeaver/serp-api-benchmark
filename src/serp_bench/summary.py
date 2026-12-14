@@ -86,7 +86,7 @@ FILTER_SAME_SHARE = 0.5
 FEATURES: tuple[tuple[str, str, str, bool], ...] = (
     ("city", "Geo-location: city", "city_location", True),
     ("week", "Time filter: past week", "time_filter", True),
-    # Measured since methodology 0.3 (2026-12-16): the core searches asked for as a phone
+    # Measured since methodology 0.3 (2026-12-15): the core searches asked for as a phone
     # would. Not a filter of the search, but handled the same way: a provider without
     # mobile results is not sent the search, and the figures stand apart from the main
     # table, which a page can show beside it as the other device.

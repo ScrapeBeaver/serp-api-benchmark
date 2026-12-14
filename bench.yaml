@@ -17,7 +17,7 @@ methodology_version: "0.3"
 #   Google's own (an option of the search, a second endpoint), the benchmark uses it, and
 #   reports the links and the time both before and after it. See `limits`.
 # * Mobile searches are measured, apart from the main table (the `mobile` pool).
-starts: 2026-12-16
+starts: 2026-12-15
 previous: bench-0.2.yaml
 
 # Providers measured by default. `--providers mock` runs the offline mock instead.
@@ -54,7 +54,7 @@ schedule:
 # date alone, so anyone can recompute what was sent. The hours of the runs move by one
 # each day, so every hour of the day is sampled within eight days.
 # (Until 2026-11-25: four runs a day, a `page2` pool, no repeats; see bench-0.1.yaml.
-# Until 2026-12-15: no mobile searches, a 60 s time limit, no follow-up; see bench-0.2.yaml.)
+# Until 2026-12-14: no mobile searches, a 60 s time limit, no follow-up; see bench-0.2.yaml.)
 pools:
   core:
     source: queries/core-0.2.yaml

@@ -4,7 +4,7 @@ name: Benchmark run
 # records on the `benchmark-data` branch, and publishes the summary of all records as one
 # file on the `benchmark-summary` branch.
 #
-# On a schedule it wakes up every hour; `serp-bench run --run auto` then does the run that
+# On a schedule it wakes up twice an hour; `serp-bench run --run auto` then does the run that
 # fell due recently and is not stored yet (the hours move from day to day, see
 # bench.yaml), and does nothing otherwise. GitHub starts a scheduled job tens of minutes
 # late, often in the next clock hour, and some hourly starts never happen, so the run is
@@ -16,7 +16,7 @@ name: Benchmark run
 
 on:
   schedule:
-    - cron: "17 * * * *"
+    - cron: "17,47 * * * *"
   workflow_dispatch:
     inputs:
       providers:

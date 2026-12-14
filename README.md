@@ -59,7 +59,7 @@ Until those exist there are no results here, and nothing in this repository rank
    timetable is recorded, and so is the provider's place in the order. (Until 2026-11-25
    every provider received a task at the same instant.)
 4. **Pages in order, repeats on time.** One core search of the run is turned page by page:
-   pages 2 to 5 follow its first page in order, 315 seconds apart (75 until 2026-12-15), so
+   pages 2 to 5 follow its first page in order, 315 seconds apart (75 until 2026-12-14), so
    the next page is never asked for while the one before may still be on its way. Five searches of the run are
    asked again from the same provider exactly five minutes after the first time (see
    [Repeatability](#repeatability)). After the last task, a first page of the main table
@@ -70,7 +70,7 @@ Until those exist there are no results here, and nothing in this repository rank
    is measured; a provider's own retries inside that call are part of its answer.
 6. **One clock.** The runner times every provider the same way: from sending the request
    to the response headers, and to the last byte of the body. The time limit is 300
-   seconds (60 until 2026-12-15).
+   seconds (60 until 2026-12-14).
 7. **Then the links, on a clock of their own.** Where a delivered page still has links
    that point at Google's own redirect (`/goto?url=...`) and the provider offers something
    for them (a second endpoint, or the same answer asked for again once Google has let go
@@ -79,7 +79,7 @@ Until those exist there are no results here, and nothing in this repository rank
    and times them. The search's outcome and its time stay the search's own: the follow-up
    is recorded beside them (`resolve_ms`, `resolve_requests`, and the page as the search
    returned it in `results_search`). A provider that offers nothing gets no follow-up, and
-   a page with nothing left to resolve needs none. Since 2026-12-16.
+   a page with nothing left to resolve needs none. Since 2026-12-15.
 8. **A record per request.** One line of JSON per (task, provider), written as the run
    goes. Everything reported is computed from those lines.
 
@@ -214,9 +214,9 @@ recomputed by anyone.
   documents Google's Web tab (`udm=14`). Nothing about it was measured, so the list is
   gone from the summary and the page, and the capability from the provider files.
 
-- **2026-12-16. Methodology 0.3: every provider's own way to resolve links is used, the
+- **2026-12-15. Methodology 0.3: every provider's own way to resolve links is used, the
   time limit is five minutes, and mobile results are measured.** The configuration of
-  2026-11-26 to 2026-12-15 is kept as `bench-0.2.yaml`. From 00:00 UTC of 2026-12-16:
+  2026-11-26 to 2026-12-14 is kept as `bench-0.2.yaml`. From 00:00 UTC of 2026-12-15:
 
   - **Resolved URLs counts the page as it ended.** Google hands most result links out as
     its own redirects and lets go of them only after a wait. Providers answer this in
@@ -498,7 +498,7 @@ ever logged.
 
 ```yaml
 methodology_version: "0.3"
-starts: 2026-12-16        # in force from 00:00 UTC of this day
+starts: 2026-12-15        # in force from 00:00 UTC of this day
 previous: bench-0.2.yaml  # the configuration of the days before it
 providers: [scrapebeaver]
 

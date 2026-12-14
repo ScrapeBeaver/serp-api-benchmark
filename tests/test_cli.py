@@ -196,7 +196,7 @@ def test_unknown_provider_and_bad_run_are_readable_errors(tmp_path, capsys):
 
 
 def test_plan_prints_the_arithmetic(capsys):
-    assert cli.main(["plan", *CONFIG, "--date", "2026-12-16", "--run", "1", "--limit", "2"]) == 0
+    assert cli.main(["plan", *CONFIG, "--date", "2026-12-15", "--run", "1", "--limit", "2"]) == 0
     out = capsys.readouterr().out
     assert "run 0 at" in out and "moves one hour later each day" in out
     # the numbers come from bench.yaml, so the test follows it when the volume changes
