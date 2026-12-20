@@ -10,12 +10,13 @@ from __future__ import annotations
 
 import datetime as dt
 from collections import Counter
-from collections.abc import Collection, Iterable, Mapping
+from collections.abc import Collection, Iterable, Mapping, Sequence
 from pathlib import Path
 from typing import Any
 from urllib.parse import urlparse
 
 from serp_bench.ai_overview import has_text, searches_with_one
+from serp_bench.config import Correction
 from serp_bench.contract import BillingEntry, ProviderConfig
 from serp_bench.models import OUTCOME_DELIVERED, OUTCOME_VOID, Record, ResultRef
 from serp_bench.poison import CLEAN, POISONED, UNJUDGED, Key, Verdict, judge
@@ -109,6 +110,42 @@ def load_records(folder: Path) -> list[Record]:
     for path in sorted(folder.rglob("run-*.jsonl.gz")):
         records.extend(read_records(path))
     return records
+
+
+def corrected(records: list[Record], corrections: Sequence[Correction]) -> list[Record]:
+    """The records as the figures read them: a request named by a correction of
+    `bench.yaml` is void. A correction names a provider, a stretch of time and the HTTP
+    status its requests came back with; a delivered page is never touched, and neither is
+    the stored file."""
+    if not corrections:
+        return records
+
+    def named(record: Record) -> Correction | None:
+        if record.outcome in (OUTCOME_DELIVERED, OUTCOME_VOID):
+            return None
+        stamp = record.started_at or record.scheduled_at
+        if stamp is None:
+            return None
+        sent = dt.datetime.fromisoformat(stamp.replace("Z", "+00:00"))
+        for correction in corrections:
+            if (
+                record.provider == correction.provider
+                and record.http_status == correction.http_status
+                and correction.since <= sent <= correction.until
+            ):
+                return correction
+        return None
+
+    out: list[Record] = []
+    for record in records:
+        correction = named(record)
+        if correction is None:
+            out.append(record)
+        else:
+            out.append(
+                record.model_copy(update={"outcome": OUTCOME_VOID, "void_reason": correction.void})
+            )
+    return out
 
 
 def day_of(record: Record) -> dt.date | None:

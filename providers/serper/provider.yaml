@@ -159,9 +159,13 @@ billing:
 # * A phrase with no matches comes back as an empty page, not as substitutes.
 # * `searchParameters` names the query, `gl` and `hl` that were used.
 # * A key that does not exist is answered with HTTP 403.
+# * An account with no credits left is answered with HTTP 400 and
+#   `{"message": "Not enough credits", "statusCode": 400}`, by /search and by /resolve
+#   (seen on 2026-12-20; /account then says `"balance": -1`).
 # * `x-ratelimit-limit: 25` on the free credits.
 
 adapter:
-  version: "2"                    # 2: `resolveLinks` is sent, then /resolve for what is left (2026-12-14)
+  version: "3"                    # 2: `resolveLinks` is sent, then /resolve for what is left (2026-12-14)
+                                  # 3: an empty balance (HTTP 400, "Not enough credits") is ours: void (2026-12-20)
   base_url: https://google.serper.dev
   base_url_env: SERPER_BASE_URL

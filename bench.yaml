@@ -120,6 +120,23 @@ limits:
   # had so far, and it keeps a month inside the smallest plan a provider is measured on.
   max_control_repeats_per_provider_per_run: 3
 
+# Corrections to stored records, made in the open. A record is never rewritten. A correction
+# says that a stretch of one provider's recorded failures was our own problem, and from then
+# on the figures read those requests as void: counted, shown, left out of every share. It
+# names the provider, the time, the HTTP status the requests came back with, and what
+# happened.
+corrections:
+  - provider: serper
+    since: "2026-12-18T00:25:30Z"
+    until: "2026-12-20T11:00:00Z"
+    http_status: 400
+    void: auth_or_credits
+    reason: >-
+      Our prepaid Serper credits ran out in the middle of the first run of 18 December.
+      From then until we bought more on 20 December, Serper answered every search with
+      HTTP 400: eight runs, 298 requests, warm-ups included. The run did not recognise that answer as being
+      about our credit, so the requests were recorded as Serper's failures. They were ours.
+
 # The results page (`serp-bench site`). None of this changes what is measured.
 site:
   url: https://benchmark.scrapebeaver.com

@@ -89,8 +89,15 @@ A request is **void** when the problem is ours: our key is invalid or out of cre
 (HTTP 401, 402, 403, or the provider's own way of saying so), the provider does not offer
 what the task needs, too many of our own requests to it were still in flight, or the run
 was aborted. Void requests are counted, shown in the report, and left out of every share.
-The rule is mechanical and lives in one function (`validate.void_reason`); nothing is
-excluded by hand.
+The rule is mechanical and lives in one function (`validate.void_reason`); a run excludes
+nothing by hand.
+
+When a run did not recognise such an answer, the requests are in the records as failures
+of the provider. They are put right with a **correction**: an entry under `corrections`
+in [`bench.yaml`](bench.yaml) that names the provider, the stretch of time, the HTTP
+status the requests came back with, and what happened. The stored records are not
+rewritten; the figures read the named requests as void from then on. Every correction is
+a public commit, and the list in that file is all of them.
 
 ## AI Overview
 

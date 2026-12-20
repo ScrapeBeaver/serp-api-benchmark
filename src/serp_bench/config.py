@@ -19,7 +19,7 @@ from typing import Literal
 import yaml
 from pydantic import BaseModel, ConfigDict, Field, PrivateAttr, ValidationError, model_validator
 
-from serp_bench.models import Device
+from serp_bench.models import VOID_AUTH_OR_CREDITS, Device
 
 
 class ConfigError(Exception):
@@ -212,6 +212,32 @@ class Site(_Strict):
     preview: bool = True
 
 
+class Correction(_Strict):
+    """A stretch of one provider's recorded failures that were our own problem.
+
+    The records stay as they were written. When the figures are computed, the requests a
+    correction names are taken as void: counted, shown, and left out of every share, as
+    they would have been had the run known the answer was about our key or credit. Each
+    correction is a line of this public file, with the reason in words.
+    """
+
+    provider: str
+    since: dt.datetime  # UTC, with the Z: the first moment the requests were sent
+    until: dt.datetime  # UTC, with the Z: the last
+    http_status: int = Field(ge=400, le=599)  # the status those requests came back with
+    void: Literal["auth_or_credits"] = VOID_AUTH_OR_CREDITS
+    reason: str = Field(min_length=40)  # what happened, for the reader of the file
+
+    @model_validator(mode="after")
+    def _a_stretch_of_time(self) -> Correction:
+        for name in ("since", "until"):
+            if getattr(self, name).tzinfo is None:
+                raise ValueError(f"`{name}` needs a time zone: write it in UTC, ending in Z")
+        if self.since >= self.until:
+            raise ValueError("`since` must be before `until`")
+        return self
+
+
 RESERVED_POOL_NAMES = frozenset({"warmup", "repeat"})
 
 
@@ -228,6 +254,7 @@ class BenchConfig(_Strict):
     limits: Limits = Field(default_factory=Limits)
     budget: Budget = Field(default_factory=Budget)
     site: Site = Field(default_factory=Site)
+    corrections: list[Correction] = Field(default_factory=list)
     _before: BenchConfig | None = PrivateAttr(default=None)
 
     @model_validator(mode="after")
@@ -271,6 +298,11 @@ class BenchConfig(_Strict):
                 )
             if self.repeats.later_pages and not any(p.pages for p in self.pools.values()):
                 raise ValueError("repeats.later_pages needs a pool with `pages`")
+        for correction in self.corrections:
+            if correction.provider not in self.providers:
+                raise ValueError(
+                    f"a correction names '{correction.provider}', which is not in `providers`"
+                )
         return self
 
     def on(self, day: dt.date) -> BenchConfig:
@@ -359,12 +391,13 @@ def config_hash(config: BenchConfig, root: Path) -> str:
     """A short hash of the effective configuration: the file's meaning plus the contents of
     every query file it draws from. Two runs with the same hash are comparable.
 
-    The budget ceiling and the page settings are left out: they decide what we may spend
-    and how results are shown, not what is measured."""
+    The budget ceiling, the page settings and the corrections are left out: they decide
+    what we may spend, how results are shown and how stored records are read, not what is
+    measured."""
     sources = sorted({config.source_of(name) for name in config.pools})
     digest = hashlib.sha256()
     measured = config.model_dump(
-        mode="json", by_alias=True, exclude={"budget", "site", "starts", "previous"}
+        mode="json", by_alias=True, exclude={"budget", "site", "starts", "previous", "corrections"}
     )
     # Settings added on 2026-11-25 are left out while they are not used, so a configuration
     # written before them keeps the hash it always had.

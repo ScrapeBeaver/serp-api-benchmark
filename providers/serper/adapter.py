@@ -11,6 +11,7 @@ from collections.abc import Generator
 from typing import Any
 
 from serp_bench.models import (
+    VOID_AUTH_OR_CREDITS,
     Echo,
     FollowUp,
     HttpRequest,
@@ -22,6 +23,7 @@ from serp_bench.models import (
 from serp_bench.provider import Provider, pending
 
 API_KEY = "SERPER_API_KEY"
+OUT_OF_CREDITS = "Not enough credits"  # the `message` of an account with nothing left
 RESOLVE_ROUNDS = 6  # the most /resolve is asked for one page
 
 
@@ -93,6 +95,18 @@ class Serper(Provider):
             if not pending(serp) or page.get("retryAfter") is None:
                 return
             wait = max(1.0, float(page["retryAfter"]))
+
+    def own_fault(self, raw: RawResponse) -> str | None:
+        """An account with no credits left is answered with HTTP 400, the status of a bad
+        request, and `{"message": "Not enough credits"}`. That is our account, not the
+        service; any other 400 stays a failure."""
+        if raw.status != 400:
+            return None
+        try:
+            message = raw.json().get("message")
+        except (ValueError, AttributeError):
+            return None
+        return VOID_AUTH_OR_CREDITS if message == OUT_OF_CREDITS else None
 
     def billed_units(self, raw: RawResponse) -> float | None:
         """The `credits` field of the answer, when it is there."""

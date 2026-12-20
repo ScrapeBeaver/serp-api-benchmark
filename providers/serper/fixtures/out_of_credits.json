@@ -1,0 +1,25 @@
+{
+ "description": "The account has no credits left: HTTP 400, the status of a bad request, told apart by its message. Our own account, so the request is set aside, not counted as a failure.",
+ "source": "Recorded on 2026-12-20 from POST https://google.serper.dev/search with the key of an account whose credits were used up: status and body are as returned.",
+ "task": {
+  "query": "coffee",
+  "country": "US",
+  "locale": "en",
+  "device": "desktop",
+  "page": 1
+ },
+ "response": {
+  "status": 400,
+  "headers": {
+   "content-type": "application/json; charset=utf-8"
+  },
+  "body": {
+   "message": "Not enough credits",
+   "statusCode": 400
+  }
+ },
+ "expect": {
+  "outcome": "void",
+  "void_reason": "auth_or_credits"
+ }
+}
