@@ -24,9 +24,6 @@ from serp_bench.models import (
 from serp_bench.provider import Provider, absolute_google, pending
 
 TOKEN = "SCRAPEDO_TOKEN"
-# How many times the links still unresolved are gone through: enough to fill the time the
-# benchmark gives a follow-up (`resolve_budget_seconds`), which is what ends it.
-GOTO_PASSES = 12
 GOTO_WAIT = 30.0  # seconds between two passes: Google hands a page's links out over time
 COST_HEADER = "scrape.do-request-cost"
 REQUEST_ID_HEADER = "scrape.do-request-id"
@@ -108,7 +105,9 @@ class ScrapeDo(Provider):
 
     def _resolve(self, serp: Serp) -> Generator[FollowUp, list[RawResponse], None]:
         wait = 0.0
-        for _ in range(GOTO_PASSES):
+        # The links still unresolved are gone through again and again, until none is left
+        # or the run's time is up.
+        while True:
             left = pending(serp)
             if not left:
                 return

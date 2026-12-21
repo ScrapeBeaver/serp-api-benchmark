@@ -21,11 +21,10 @@ from serp_bench.models import (
     Serp,
     Task,
 )
-from serp_bench.provider import Provider, pending
+from serp_bench.provider import RETRY_AFTER_ERROR, Provider, pending
 from serp_bench.uule import uule
 
 API_KEY = "SCRAPEBEAVER_API_KEY"
-RESOLVE_POLLS = 20  # the most the resolve endpoint is asked for one page
 
 
 class ScrapeBeaver(Provider):
@@ -76,7 +75,8 @@ class ScrapeBeaver(Provider):
     def follow_up(
         self, task: Task, raw: RawResponse, serp: Serp
     ) -> Generator[FollowUp, list[RawResponse], None] | None:
-        """GET /v1/resolve/{id} until the links of the search are there. Free of charge."""
+        """GET /v1/resolve/{id} until the links of the search are there, the endpoint says it
+        has finished, or the run's time for a follow-up is up. Free of charge."""
         meta = raw.json().get("search_metadata") or {}
         return self._resolve(serp, str(meta["id"]), meta) if meta.get("id") else None
 
@@ -97,12 +97,15 @@ class ScrapeBeaver(Provider):
         # (`resolve_after`). One that says nothing has not started: POST starts it.
         request = poll if meta.get("resolve_status") else start
         wait = float(meta.get("resolve_after") or 0)
-        for _ in range(RESOLVE_POLLS):
+        # The endpoint frees the links of a page one after another, some seven seconds
+        # apart: a page with ten links on Google takes more than a minute. It is asked until
+        # it says it has finished (`retry_after: null`) or the run's time is up.
+        while True:
             (answer,) = yield FollowUp(requests=[request], wait=wait)
-            request = poll
             if answer.error or answer.status != 200:
-                wait = 5.0  # a limit of the resolve endpoint, or a hiccup: ask again
+                wait = RETRY_AFTER_ERROR  # the endpoint's own limit, or a hiccup
                 continue
+            request = poll
             data = answer.json()
             # Each link of the page: Google's redirect and, once known, the address behind it.
             real = {link["link"]: link.get("url") for link in data.get("links") or []}

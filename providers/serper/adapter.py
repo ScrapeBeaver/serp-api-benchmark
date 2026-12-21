@@ -20,11 +20,10 @@ from serp_bench.models import (
     Serp,
     Task,
 )
-from serp_bench.provider import Provider, pending
+from serp_bench.provider import RETRY_AFTER_ERROR, Provider, pending
 
 API_KEY = "SERPER_API_KEY"
 OUT_OF_CREDITS = "Not enough credits"  # the `message` of an account with nothing left
-RESOLVE_ROUNDS = 6  # the most /resolve is asked for one page
 
 
 class Serper(Provider):
@@ -80,13 +79,15 @@ class Serper(Provider):
     def _resolve(self, serp: Serp, page: Any) -> Generator[FollowUp, list[RawResponse], None]:
         headers = {"X-API-KEY": self.secret(API_KEY)}
         wait = 0.0
-        for _ in range(RESOLVE_ROUNDS):
+        # Asked until the answer names no `retryAfter`, or the run's time is up.
+        while True:
             request = HttpRequest(
                 method="POST", url=f"{self.base_url}/resolve", headers=headers, json_body=page
             )
             (answer,) = yield FollowUp(requests=[request], wait=wait)
             if answer.error or answer.status != 200:
-                return
+                wait = RETRY_AFTER_ERROR
+                continue
             page = answer.json()
             real = {int(item["position"]): item["link"] for item in page.get("organic") or []}
             for result in serp.organic:

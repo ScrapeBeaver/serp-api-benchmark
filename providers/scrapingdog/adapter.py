@@ -21,11 +21,10 @@ from serp_bench.models import (
     Serp,
     Task,
 )
-from serp_bench.provider import Provider, pending
+from serp_bench.provider import RETRY_AFTER_ERROR, Provider, pending
 from serp_bench.uule import uule
 
 API_KEY = "SCRAPINGDOG_API_KEY"
-GOTO_TRIES = 3  # the most one link is asked for
 
 # `search_information.organic_results_state`, Google's note about the result set.
 _EXACT = "results for exact spelling"
@@ -73,26 +72,37 @@ class Scrapingdog(Provider):
             link = item.get("google_goto_link")
             if isinstance(link, str) and link.startswith(endpoint):
                 calls.append((float(item.get("retry_after_seconds") or 0), result, link))
-        for ready, result, link in sorted(calls, key=lambda call: call[0]):
-            wait = 0.0
-            for _ in range(GOTO_TRIES):
-                request = HttpRequest(method="GET", url=link)
-                # One second past the moment the answer names: asking early is refused.
-                (answer,) = yield FollowUp(requests=[request], not_before=ready + 1, wait=wait)
-                if answer.error or answer.status != 200:
-                    break
-                data = answer.json()
-                if data.get("url"):
-                    result.url = data["url"]
-                    break
-                if data.get("remaining_seconds") is not None:  # asked before the link was ready
-                    wait = float(data["remaining_seconds"]) + 1
-                elif data.get("next_link"):  # Google queued it: its next link, after the wait
-                    query = urlencode({"api_key": self.secret(API_KEY), "url": data["next_link"]})
-                    link = f"{endpoint}{query}"
-                    wait = float(data.get("will_resolve_in_seconds") or 5) + 1
-                else:
-                    break
+        calls.sort(key=lambda call: call[0])
+        wait = 0.0
+        # Each link is asked for when Google frees it. One whose answer is no verdict (an
+        # error, or neither an address nor a wait) is put back and asked for again after
+        # the others have had their turn, until every link has its address or the run's
+        # time is up.
+        while calls:
+            again = []
+            for ready, result, link in calls:
+                while True:
+                    request = HttpRequest(method="GET", url=link)
+                    # One second past the moment the answer names: asking early is refused.
+                    (answer,) = yield FollowUp(requests=[request], not_before=ready + 1, wait=wait)
+                    wait = 0.0
+                    data = {} if answer.error or answer.status != 200 else answer.json()
+                    if data.get("url"):
+                        result.url = data["url"]
+                        break
+                    if data.get("remaining_seconds") is not None:  # asked before it was ready
+                        wait = float(data["remaining_seconds"]) + 1
+                    elif data.get("next_link"):  # Google queued it: its next link, after the wait
+                        query = urlencode(
+                            {"api_key": self.secret(API_KEY), "url": data["next_link"]}
+                        )
+                        link = f"{endpoint}{query}"
+                        wait = float(data.get("will_resolve_in_seconds") or 5) + 1
+                    else:
+                        again.append((ready, result, link))
+                        wait = RETRY_AFTER_ERROR
+                        break
+            calls = again
 
     def parse(self, raw: RawResponse) -> Serp:
         data = raw.json()

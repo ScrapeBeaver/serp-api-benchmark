@@ -80,6 +80,17 @@ Until those exist there are no results here, and nothing in this repository rank
    is recorded beside them (`resolve_ms`, `resolve_requests`, and the page as the search
    returned it in `results_search`). A provider that offers nothing gets no follow-up, and
    a page with nothing left to resolve needs none. Since 2026-12-15.
+
+   A follow-up ends in three ways only, and they are the same for every provider: every
+   link has its address; the provider's endpoint says it has finished, where it says such
+   a thing; or the 300 seconds are up. No adapter stops asking on a count of its own, and
+   an answer that is no verdict on a link (nothing came back, a status other than 200,
+   "not ready yet") is asked again: after the wait the endpoint names, or five seconds
+   later. Until 2026-12-21 each adapter had a count: ScrapeBeaver's stopped after 20
+   polls, about a minute, which left the last one to three links of a page with ten
+   links on Google unresolved; Serper's after 6 requests, DataForSEO's after 4,
+   Scrapingdog's gave a link up at its first error. Those pages stay in the records as
+   they were measured.
 8. **A record per request.** One line of JSON per (task, provider), written as the run
    goes. Everything reported is computed from those lines.
 

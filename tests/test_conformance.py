@@ -151,7 +151,7 @@ def test_the_written_file_has_no_secret_and_no_body(tmp_path, specs):
     text = path.read_text(encoding="utf-8")
     data = json.loads(text)
     assert "very-secret-key" not in text
-    assert data["provider"] == "scrapebeaver" and data["adapter_version"] == "2"
+    assert data["provider"] == "scrapebeaver" and data["adapter_version"] == "3"
     assert data["schema_version"] == 1 and len(data["probes"]) == len(PROBES)
     assert set(data["probes"][0]) >= {"id", "outcome", "checks", "response", "billing"}
     assert "results" not in data["probes"][0]

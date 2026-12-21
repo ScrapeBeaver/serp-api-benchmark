@@ -133,6 +133,12 @@ class Resolution:
     requests: int
 
 
+# A follow-up is ended by its links, by the provider's endpoint or by the time the run gives
+# it. This is none of those: a guard against an adapter that asks without waiting, the same
+# for every provider and out of reach of a follow-up that waits a second between requests.
+MAX_FOLLOW_UP_REQUESTS = 1000
+
+
 async def resolve_links(
     client: httpx.AsyncClient,
     provider: Provider,
@@ -165,7 +171,16 @@ async def resolve_links(
             now = time.perf_counter()
             due = max(last_answer + step.wait, started + step.not_before, now)
             left = started + budget - due
-            if left <= 0 or not step.requests:
+            if not step.requests:
+                break
+            if left <= 0 or sent >= MAX_FOLLOW_UP_REQUESTS:
+                # Cut short with links still to come: said aloud, never silently.
+                log.warning(
+                    "follow_up_cut_short",
+                    f"{provider.id}: the follow-up of {task.task_id} was stopped with "
+                    f"{len(pending(page))} links still Google's own, after {sent} requests: "
+                    + (f"its {budget:g} s were up" if left <= 0 else "the request guard"),
+                )
                 break
             await asyncio.sleep(due - now)
             answers = await asyncio.gather(

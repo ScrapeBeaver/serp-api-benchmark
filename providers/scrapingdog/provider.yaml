@@ -253,6 +253,8 @@ billing:
       at once. Exceeding the concurrency of a plan returns HTTP 429.
 
 adapter:
-  version: "2"                    # 2: the links still on Google go to the Google Goto API (2026-12-14)
+  version: "3"                    # 2: the links still on Google go to the Google Goto API (2026-12-14)
+                                  # 3: the follow-up has no count of its own; an error answer is asked again (2026-12-21);
+                                  #    until then a link was given up at its first error and asked 3 times at most
   base_url: https://api.scrapingdog.com
   base_url_env: SCRAPINGDOG_BASE_URL

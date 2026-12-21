@@ -16,8 +16,9 @@ import httpx
 import pytest
 from conftest import FakeProvider, fake_config, make_task, make_tasks, ok_body
 
+from serp_bench import runner
 from serp_bench.models import FollowUp, HttpRequest, OrganicResult, RawResponse, Record, Serp, Task
-from serp_bench.provider import absolute_google, pending
+from serp_bench.provider import RETRY_AFTER_ERROR, absolute_google, pending
 from serp_bench.records import RecordWriter
 from serp_bench.report import render, summarise
 from serp_bench.runner import RunContext, run_tasks
@@ -157,6 +158,24 @@ def test_the_follow_up_stops_when_its_time_is_up_and_keeps_what_it_has(tmp_path,
     assert wrappers(record.results) == [6, 9] and wrappers(record.results_search) == [3, 6, 9]
     assert record.resolve_requests == 1
     assert record.resolve_ms is not None and record.resolve_ms < 300
+
+
+def test_a_follow_up_that_asks_without_waiting_is_stopped_by_the_guard(
+    tmp_path, specs, monkeypatch
+):
+    """Not a limit of a follow-up, a guard against an adapter gone wrong: the same number
+    for every provider, and what was resolved before it stays."""
+
+    class Stuck(Resolving):
+        def serve(self, request: httpx.Request) -> httpx.Response:
+            if request.url.path == "/resolve":
+                return httpx.Response(200, json={"resolved": {}})  # never an address
+            return httpx.Response(200, json=page_with_redirects(request))
+
+    monkeypatch.setattr(runner, "MAX_FOLLOW_UP_REQUESTS", 7)
+    (record,) = real(run(tmp_path, [Stuck(fake_config(specs))], make_tasks(1)))
+    assert record.outcome == "delivered" and record.resolve_requests == 7
+    assert wrappers(record.results) == [3, 6, 9]
 
 
 def test_an_unreadable_follow_up_answer_ends_the_follow_up_not_the_run(tmp_path, specs):
@@ -490,3 +509,100 @@ def test_what_each_provider_offers_for_the_links_is_declared(specs):
     assert offers["brightdata"] == "option"
     for pid in ("scrapingbee", "oxylabs", "serpapi", "decodo", "scraperapi"):
         assert offers[pid] == "none"
+
+
+# --- one rule for every adapter: no count of its own, and an error is asked again ----------------
+
+
+def _scrapebeaver(specs):
+    provider = specs["scrapebeaver"].create({"SCRAPEBEAVER_API_KEY": "secret-value"})
+    meta = {"id": "s-1", "resolve_status": "pending", "resolve_after": 0}
+    serp = serp_of(f"{GOTO}1")
+    steps = provider.follow_up(make_task(), answer({"search_metadata": meta}), serp)
+    waiting = {"status": "pending", "retry_after": 3, "links": [{"link": f"{GOTO}1", "url": None}]}
+    done = {"status": "complete", "retry_after": None}
+    done["links"] = [{"link": f"{GOTO}1", "url": "https://a.example/"}]
+    return serp, steps, answer(waiting), answer(done)
+
+
+def _serper(specs):
+    provider = specs["serper"].create({"SERPER_API_KEY": "secret-value"})
+    page = {"organic": [{"position": 1, "title": "A", "link": f"{GOTO}1"}]}
+    serp = provider.parse(answer(page))
+    done = {"organic": [{"position": 1, "title": "A", "link": "https://a.example/"}]}
+    steps = provider.follow_up(make_task(), answer(page), serp)
+    return serp, steps, answer(page | {"retryAfter": 4}), answer(done)
+
+
+def _scrapedo(specs):
+    provider = specs["scrapedo"].create({"SCRAPEDO_TOKEN": "secret-value"})
+    serp = serp_of(f"{GOTO}1")
+    steps = provider.follow_up(make_task(), answer({"organic_results": []}), serp)
+    return (
+        serp,
+        steps,
+        answer({"error": "resolve failed"}, status=502),
+        answer({"destination": "https://a.example/"}),
+    )
+
+
+def _scrapingdog(specs):
+    provider = specs["scrapingdog"].create({"SCRAPINGDOG_API_KEY": "secret-value"})
+    call = "https://api.scrapingdog.com/google_goto?api_key=secret-value&url=LINK1"
+    item = {"rank": 1, "title": "A", "link": f"{GOTO}1", "google_goto_link": call}
+    search = answer({"organic_results": [item | {"retry_after_seconds": 1}]})
+    serp = provider.parse(search)
+    steps = provider.follow_up(make_task(), search, serp)
+    waiting = answer({"success": False, "message": "not ready", "remaining_seconds": 2})
+    return serp, steps, waiting, answer({"url": "https://a.example/"})
+
+
+def _dataforseo(specs):
+    env = {"DATAFORSEO_LOGIN": "login-value", "DATAFORSEO_PASSWORD": "secret-value"}
+    provider = specs["dataforseo"].create(env)
+    serp = serp_of(f"{GOTO}1")
+    steps = provider.follow_up(make_task(), answer({"tasks": [{}]}), serp)
+
+    def converted(url: str | None) -> RawResponse:
+        task = {"status_code": 20000, "result": [{"goto": f"{GOTO}1", "url": url}]}
+        return answer({"status_code": 20000, "tasks": [task]})
+
+    return serp, steps, converted(None), converted("https://a.example/")
+
+
+TWO_STEP = {
+    "scrapebeaver": _scrapebeaver,
+    "serper": _serper,
+    "scrapedo": _scrapedo,
+    "scrapingdog": _scrapingdog,
+    "dataforseo": _dataforseo,
+}
+
+
+@pytest.mark.parametrize("provider_id", sorted(TWO_STEP))
+def test_no_adapter_stops_asking_on_a_count_of_its_own(specs, provider_id):
+    """A link that is not ready is asked for again for as long as the endpoint keeps
+    saying so: 300 times here, far past any number an adapter once stopped at. Only the
+    links, the endpoint's own "finished" or the run's time end a follow-up."""
+    serp, steps, waiting, done = TWO_STEP[provider_id](specs)
+    rounds = drive(steps, [[waiting]] * 300 + [[done]])
+    assert len(rounds) == 301  # every "not ready" was followed by one more request
+    assert pending(serp) == [] and serp.organic[0].url == "https://a.example/"
+    assert all(r.wait >= 1 or r.not_before >= 1 for r in rounds[1:])  # and never at once
+
+
+@pytest.mark.parametrize("provider_id", sorted(TWO_STEP))
+@pytest.mark.parametrize("failure", ["status", "nothing"])
+def test_an_error_answer_is_asked_again_by_every_adapter(specs, provider_id, failure):
+    """A fault of the endpoint is no verdict on a link. Every adapter asks again, after a
+    wait, and takes the address when it comes."""
+    serp, steps, _, done = TWO_STEP[provider_id](specs)
+    broken = (
+        answer({"message": "internal error"}, status=500)
+        if failure == "status"
+        else RawResponse(error="timeout", error_detail="TimeoutError", total_ms=1.0)
+    )
+    rounds = drive(steps, [[broken], [broken], [done]])
+    assert pending(serp) == [] and serp.organic[0].url == "https://a.example/"
+    assert len(rounds) == 3
+    assert all(r.wait >= RETRY_AFTER_ERROR for r in rounds[1:])

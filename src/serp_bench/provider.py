@@ -105,9 +105,18 @@ class Provider(ABC):
         in the same order; it writes each address it learns into `serp.organic[...].url`
         and ends when nothing is left to ask. It is called only when the page has such
         links (`pending`), and the runner stops it when the time for follow-ups is up, so
-        whatever was written by then is what counts. Like the rest of an adapter it sends
-        nothing and measures nothing. An answer that does not have the documented shape
-        may raise KeyError, TypeError or ValueError: the follow-up ends there.
+        whatever was written by then is what counts.
+
+        One rule for every provider. A follow-up ends in three ways only: every link has
+        its address; the provider's endpoint says it has finished, where it says such a
+        thing; or the run's time for follow-ups is up, which the runner keeps. An adapter
+        has no count of its own after which it stops asking. An answer that is no verdict
+        on a link (nothing came back, a status other than 200, "not ready yet") is asked
+        again: after the wait the endpoint names, or after `RETRY_AFTER_ERROR` seconds.
+
+        Like the rest of an adapter it sends nothing and measures nothing. An answer that
+        does not have the documented shape may raise KeyError, TypeError or ValueError:
+        the follow-up ends there.
         """
         return None
 
@@ -204,6 +213,11 @@ class Provider(ABC):
             "params": {k: self.redact(v) for k, v in request.params.items()},
             "json": _redact_deep(request.json_body, self.redact),
         }
+
+
+# In a follow-up, how long to let pass before asking again after an answer that says nothing
+# about the links: nothing came back, or a status other than 200. The same for every provider.
+RETRY_AFTER_ERROR = 5.0
 
 
 def pending(serp: Serp) -> list[OrganicResult]:

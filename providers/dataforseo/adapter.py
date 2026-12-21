@@ -29,7 +29,6 @@ from serp_bench.provider import Provider, absolute_google, pending
 
 LOGIN = "DATAFORSEO_LOGIN"
 PASSWORD = "DATAFORSEO_PASSWORD"
-CONVERTER_TRIES = 4  # the most the converter is asked for one page
 CONVERTER_WAIT = 20.0  # seconds between two tries
 CONVERTER_MAX_URLS = 100  # "up to 100" links per task
 
@@ -105,7 +104,8 @@ class DataForSEO(Provider):
 
     def _convert(self, serp: Serp) -> Generator[FollowUp, list[RawResponse], None]:
         wait = 0.0
-        for _ in range(CONVERTER_TRIES):
+        # Asked until every link has its address, or the run's time is up.
+        while True:
             left = pending(serp)[:CONVERTER_MAX_URLS]
             if not left:
                 return
@@ -116,14 +116,14 @@ class DataForSEO(Provider):
                 json_body=[{"goto_urls": [absolute_google(result.url) for result in left]}],
             )
             (answer,) = yield FollowUp(requests=[request], wait=wait)
+            wait = CONVERTER_WAIT
             if answer.error or answer.status != 200:
-                return
+                continue
             real = {item["goto"]: item.get("url") for item in _task(answer).get("result") or []}
             for result in left:
                 address = real.get(absolute_google(result.url))
                 if address:
                     result.url = address
-            wait = CONVERTER_WAIT
 
     def parse(self, raw: RawResponse) -> Serp:
         task = _task(raw)
