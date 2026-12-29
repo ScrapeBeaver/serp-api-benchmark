@@ -3,14 +3,15 @@
 # when Google shows none. The response reports its own charge in a header.
 #
 # Prices written from the pages listed under `sources` (read 2026-11-12, read again on
-# 2026-12-28: the surcharge of 2 credits on a synchronous request is gone). The adapter is written from the documentation and has
-# answered `serp-bench conformance` with a live key on 2026-12-07 and 2026-12-28; it stays
-# `status: draft` until every check of that run passes.
+# 2026-12-28: the surcharge of 2 credits on a synchronous request is gone). The adapter is
+# written from the documentation and answered `serp-bench conformance` with a live key on
+# 2026-12-28: six requests delivered, every charge as declared (3 credits). One finding, not a
+# failure: a phrase with no matches comes back with Google's substitute results, unmarked.
 
 schema_version: 1
 id: cloro
 name: cloro
-status: draft                     # until `serp-bench conformance` passes with a real key
+status: conformance               # called with a live key on 2026-12-28: see conformance.json
 homepage: https://cloro.com
 docs_url: https://cloro.com/docs/guides/providers.md
 

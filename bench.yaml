@@ -21,8 +21,8 @@ starts: 2026-12-15
 previous: bench-0.2.yaml
 
 # Providers measured by default. `--providers mock` runs the offline mock instead.
-providers: [scrapebeaver, decodo, scrapingbee, scrapingdog, brightdata, serper, oxylabs,
-            dataforseo, scrapedo, scraperapi, serpapi]
+providers: [scrapebeaver, serpapi, dataforseo, scraperapi, serper, scrapingdog, scrapingbee,
+            scrapedo, cloro, brightdata, oxylabs, decodo]
 
 schedule:
   runs_per_day: 3         # evenly spaced, every eight hours; must divide 24
