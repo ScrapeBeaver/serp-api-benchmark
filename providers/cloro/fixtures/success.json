@@ -1,0 +1,20 @@
+{
+ "description": "A delivered search: three organic results with direct links, and the charge in a header.",
+ "source": "Built from the documented shape (https://cloro.dev/docs/api-reference/endpoint/google/organic-results.md, the response example) and the documented charge of one synchronous page (https://cloro.dev/docs/guides/providers.md). Illustrative; to be replaced by a recorded response after the first live call.",
+ "task": {"query": "best laptops for programming", "country": "US", "locale": "en", "device": "desktop", "page": 1},
+ "response": {
+  "status": 200,
+  "headers": {"content-type": "application/json", "X-Credits-Charged": "5", "X-Credits-Remaining": "495"},
+  "body": {
+   "success": true,
+   "result": {
+    "organicResults": [
+     {"position": 1, "title": "Best Laptops for Programming in 2026", "link": "https://example.com/best-laptops-for-programming", "displayedLink": "example.com › best-laptops", "snippet": "We tested dozens of laptops, and these are the top picks for developers in 2026...", "page": 1},
+     {"position": 2, "title": "Top 10 Developer Laptops Reviewed", "link": "https://example.org/dev-laptops-review", "displayedLink": "example.org › dev-laptops-review", "snippet": "An in-depth comparison of laptops for software developers.", "page": 1},
+     {"position": 3, "title": "My Programming Laptop Setup for 2026", "link": "https://www.youtube.com/watch?v=example", "displayedLink": "www.youtube.com", "snippet": "A tour of the laptop and tools I use every day as a developer.", "date": "3 months ago", "extensions": ["90+ views"], "page": 1}
+    ]
+   }
+  }
+ },
+ "expect": {"outcome": "delivered", "organic_count": 3, "billed_units": 5.0}
+}

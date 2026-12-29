@@ -170,8 +170,8 @@ def test_volume_must_be_positive(credits):
         (60, "free", 0.0),
         (150, "starter", 25 / 150 * 1000),  # the free plan blocks at its limit
         (10_000, "starter", 2.50),
-        (50_000, "starter", 0.90),  # $25 + 25,000 at the Growth rate
-        (250_000, "growth", 0.68),  # $80 + 150,000 at the Business rate
+        (50_000, "growth", 1.60),  # requests stop at a plan's limit: the next plan up
+        (250_000, "business", 2.40),
         (100_000, "growth", 0.80),
         (1_000_000, "business", 0.60),
     ],

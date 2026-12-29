@@ -36,7 +36,7 @@ Read, in this order:
    | Pay as you go next to plans with overage | `brightdata.yaml` |
    | Automatic overage at a rate per plan | `serpstack.yaml` |
    | A surcharge only when the feature is returned, a free cache | `zenserp.yaml` |
-   | Additive add-ons, terms that forbid benchmarking | `cloro.yaml` |
+   | Additive add-ons instead of multipliers, a surcharge for a synchronous request | `providers/cloro/provider.yaml` |
 
 ## Rules
 

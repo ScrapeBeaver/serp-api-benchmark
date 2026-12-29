@@ -35,7 +35,7 @@ def failed(at: str, status: int = 400, provider: str = "serper", outcome: str = 
 def test_the_shipped_file_names_its_corrections():
     """Each one says what happened, in words, and stands for a provider that is measured."""
     config = load_config(BENCH)
-    assert [c.provider for c in config.corrections] == ["serper"]
+    assert [c.provider for c in config.corrections] == ["serper", "oxylabs"]
     first = config.corrections[0]
     assert first.since == dt.datetime(2026, 12, 18, 0, 25, 30, tzinfo=dt.UTC)
     assert first.void == VOID_AUTH_OR_CREDITS

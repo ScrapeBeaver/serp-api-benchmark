@@ -352,7 +352,7 @@ def test_early_renewal_at_a_threshold_costs_one_plan_more_near_the_edge():
 
 
 def test_further_pages_inside_one_request_are_each_charged():
-    # cloro-like: +2 credits for every page after the first, all in one request.
+    # +2 credits for every page after the first, all in one request.
     cost = {
         "base": 5,
         "rules": [{"when": {"page": "2+"}, "add": 2}],

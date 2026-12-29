@@ -40,7 +40,7 @@ capabilities:
 
 billing:
   - effective_from: 2026-11-12
-    checked_at: 2026-11-12
+    checked_at: 2026-12-28
     currency: USD
     sources:
       - https://serpstack.com/pricing

@@ -1,0 +1,7 @@
+{
+ "description": "The balance does not cover the request: HTTP 403. Our own credit, so the request is set aside, not counted as a failure.",
+ "source": "Built from the error-handling guide (https://cloro.dev/docs/guides/error-handling.md): 403 with `INSUFFICIENT_CREDITS`. Illustrative; to be replaced by a recorded response after the first live call.",
+ "task": {"query": "pizza new york", "country": "US", "locale": "en", "device": "desktop", "page": 1},
+ "response": {"status": 403, "headers": {"content-type": "application/json"}, "body": {"success": false, "error": {"code": "INSUFFICIENT_CREDITS", "message": "Insufficient credits"}}},
+ "expect": {"outcome": "void", "void_reason": "auth_or_credits"}
+}

@@ -280,6 +280,252 @@ billing:
       Unused credits. They expire at each renewal, but an upgrade or downgrade transfers
       them to the new subscription.
 
+  - effective_from: 2026-12-28
+    checked_at: 2026-12-28
+    currency: USD
+    sources:
+      - https://www.scrapingbee.com/pricing/
+      - https://www.scrapingbee.com/features/google/
+      - https://www.scrapingbee.com/documentation/google-api/
+      - https://www.scrapingbee.com/documentation/
+      - https://www.scrapingbee.com/documentation/fast-search/
+      - https://www.scrapingbee.com/faq/
+      - https://help.scrapingbee.com/en/article/credit-system-explained-1h2ackp/
+      - https://help.scrapingbee.com/en/article/auto-renewal-f79j19/
+      - https://help.scrapingbee.com/en/article/manual-auto-renew-subscription-1t3adu8/
+      - https://help.scrapingbee.com/en/article/what-will-happen-to-my-unused-credits-11zt09p/
+      - https://help.scrapingbee.com/en/article/do-you-have-usage-based-pricing-or-one-time-prepay-credits-1ql2npn/
+      - https://help.scrapingbee.com/en/article/unable-to-purchase-one-time-add-on-1tsj28p/
+      - https://help.scrapingbee.com/en/article/do-you-offer-larger-trial-plans-1t3zlg2/
+      - https://help.scrapingbee.com/en/article/available-plans-explained-kbinm/
+    prices_exclude_tax: true      # the pricing page: all prices are exclusive of VAT
+
+    meter:
+      unit: credit
+      unit_label: API credit
+      shared_across_products: true    # HTML API, Google, Fast Search, Amazon, Walmart, ChatGPT, Gemini, YouTube
+
+    request_cost:
+      base: 10                    # a light request, the default
+      rules:
+        - when: {mode: full}      # `light_request=false`
+          set: 15
+          source: https://www.scrapingbee.com/documentation/google-api/
+        - when: {ai_overview: true}   # `expand_aio=true`
+          set: 15
+          source: https://www.scrapingbee.com/documentation/google-api/
+          notes: >
+            An expanded AI Overview needs JavaScript rendering, so the request costs 15
+            credits whether or not `light_request` is set. It is best effort; the
+            documentation does not say what is charged when no AI Overview comes back.
+      # The documentation gives a fixed table (10 light, 15 regular, 15 with an expanded
+      # AI Overview), not factors: a regular request with an expanded AI Overview is 15.
+      stacking: max
+      per_page: included          # `pages` returns up to 10 pages in one response
+      results_per_charge: unknown
+      free_parameters: []         # none is documented as free; see the note on `undocumented`
+      # `page`: the credit cost of each further page of `pages` is not stated.
+      # `query_operators`: search operators are not mentioned.
+      # No surcharge is stated for `device=mobile`, `add_html=true`, `country_code` or
+      # `latitude`/`longitude`/`radius`; they are not in the cost table, so they are
+      # taken to cost the same as the base.
+      undocumented: [page, query_operators]
+
+    charges:
+      failed_request:
+        charged: false
+        how: >
+          Only responses with a billed status are charged; a 500 from ScrapingBee is not
+          billed. A failed Google search is retried for up to 30 seconds first.
+        source: https://www.scrapingbee.com/faq/
+      timeout: {charged: unknown}
+      empty_serp: {charged: unknown}
+      client_timeout: {charged: unknown}
+      client_error:
+        charged: false
+        how: "400, 401, 403 and 429 are not billed. 404, 410 and 413 are billed."
+        source: https://www.scrapingbee.com/documentation/
+      cached_response: {charged: unknown}
+      billed_statuses: [200, 404, 410, 413]
+      notes: >
+        The status table is written for the HTML API. Whether a Google search can return a
+        billed 404, 410 or 413 is not stated. 401 means out of credits or an invalid key;
+        429 means too many concurrent requests.
+
+    cache:
+      on_by_default: unknown      # a cache is not mentioned
+
+    usage_reporting:
+      response_header: Spb-cost
+      account_endpoint: "GET https://app.scrapingbee.com/api/v1/usage"
+      notes: >
+        `Spb-cost` (the request's cost in credits) is documented in the general API
+        documentation; the Google API page does not list response headers. The usage
+        endpoint takes the API key as a Bearer token, returns `max_api_credit`,
+        `used_api_credit`, `max_concurrency`, `current_concurrency` and
+        `renewal_subscription_date` in real time, may be called 6 times a minute and does
+        not count toward concurrency.
+
+    purchase:
+      model: subscription
+      pricing: plan_units
+      plans:                      # monthly only: the pricing page shows no annual option
+        - id: hobby
+          name: Hobby
+          price: 19
+          period: month
+          units: 100000
+          limits: {concurrency: 25}
+          unused_units: expire
+        - id: freelance
+          name: Freelance
+          price: 49
+          period: month
+          units: 300000
+          limits: {concurrency: 50}
+          unused_units: expire
+        - id: startup
+          name: Startup
+          price: 99
+          period: month
+          units: 1000000
+          limits: {concurrency: 100}
+          unused_units: expire
+        - id: business
+          name: Business
+          price: 249
+          period: month
+          units: 3000000
+          limits: {concurrency: 200}
+          unused_units: expire
+        - id: business_plus
+          name: Business +
+          price: 599
+          period: month
+          units: 8000000
+          limits: {concurrency: 400}
+          unused_units: expire
+        - id: enterprise_14
+          name: Enterprise 14
+          price: 999
+          period: month
+          units: 14000000
+          limits: {concurrency: 500}
+          unused_units: expire
+        - id: enterprise_24
+          name: Enterprise 24
+          price: 1599
+          period: month
+          units: 24000000
+          limits: {concurrency: 600}
+          unused_units: expire
+        - id: enterprise_41
+          name: Enterprise 41
+          price: 2399
+          period: month
+          units: 41000000
+          limits: {concurrency: 700}
+          unused_units: expire
+        - id: enterprise_69
+          name: Enterprise 69
+          price: 3599
+          period: month
+          units: 69000000
+          limits: {concurrency: 800}
+          unused_units: expire
+        - id: enterprise_120
+          name: Enterprise 120
+          price: 5799
+          period: month
+          units: 120000000
+          limits: {concurrency: 900}
+          unused_units: expire
+      # There is no metered overage. Auto-renewal is an opt-in setting available on all
+      # plans; without it requests are refused (HTTP 401). See `notes` at the end of this
+      # entry for the threshold and the remainder.
+      on_limit: auto_renew
+      auto_renew_at: 0.98         # the plan is bought again when 98% of its credits are used
+      overage: null
+      minimum: {amount: 19, period: month}    # the smallest plan; usage-based pricing is not offered
+      free:
+        units: 1000
+        period: once
+        notes: >
+          Given on registration, no card required: valid for 14 days, with 5 concurrent
+          requests. Whether it recurs is not stated.
+      addons:
+        - name: One-time credit add-on
+          notes: >
+            For active subscribers. The credits are added to the current subscription, do not
+            expire and stay through a renewal. Sizes and prices are not published.
+          source: https://help.scrapingbee.com/en/article/do-you-have-usage-based-pricing-or-one-time-prepay-credits-1ql2npn/
+      beyond_published: >
+        Custom plans with more credits or higher concurrency by contacting ScrapingBee
+        ("Talk to Product Expert" on the pricing page). No price is published.
+
+    conflicts:
+      - topic: Cost of a Google Search API request
+        statements:
+          - text: "The credit-cost section: a light request costs 10 credits, a regular one 15."
+            source: https://www.scrapingbee.com/documentation/google-api/
+          - text: "An older sentence on the same page: each successful API call costs 15 API credits."
+            source: https://www.scrapingbee.com/documentation/google-api/
+        used: "The credit-cost section; the features page also counts searches at 10 credits each."
+      - topic: Billed HTTP statuses
+        statements:
+          - text: "Only successful requests are charged: those returning 200, 404 or 410."
+            source: https://www.scrapingbee.com/faq/
+          - text: "The status table marks 200, 404, 410 and 413 as billed."
+            source: https://www.scrapingbee.com/documentation/
+        used: "The status table in the documentation: it is the more detailed of the two."
+      - topic: Credits of the Freelance plan
+        statements:
+          - text: "The pricing page, the features page and the plans article: 300,000 API credits."
+            source: https://www.scrapingbee.com/pricing/
+          - text: "Two older help articles still speak of 250,000 credits on the Freelance plan."
+            source: https://help.scrapingbee.com/en/article/what-will-happen-to-my-unused-credits-11zt09p/
+        used: "The pricing page."
+
+    changes:
+      - what: "Hobby plan, API credits a month"
+        was: "75,000"
+        now: "100,000 (price $19 and 25 concurrent requests unchanged)"
+        source: https://www.scrapingbee.com/pricing/
+        quote: "API Credits: 100,000"
+      - what: "Freelance plan, API credits a month"
+        was: "250,000"
+        now: "300,000 (price $49 and 50 concurrent requests unchanged)"
+        source: https://www.scrapingbee.com/pricing/
+        quote: "API Credits: 300,000"
+      - what: "Free trial"
+        was: "1,000 credits on registration; expiry and concurrency not stated"
+        now: "1,000 credits, valid for 14 days, 5 concurrent requests"
+        source: https://help.scrapingbee.com/en/article/available-plans-explained-kbinm/
+        quote: "The trial includes 5 concurrent requests and is valid for 14 days."
+      - what: "One-time credit add-on"
+        was: "its credits expire when the subscription renews or ends"
+        now: "its credits do not expire and stay through a renewal"
+        source: https://help.scrapingbee.com/en/article/do-you-have-usage-based-pricing-or-one-time-prepay-credits-1ql2npn/
+        quote: "They do not expire and follow you if you renew your subscription."
+
+    review:
+      confirmed_by: scrapebeaverdev
+      confirmed_at: 2026-12-28
+
+    benchmark_account:
+      plan: hobby                 # the usage endpoint still reports `max_api_credit: 75000` on 2026-12-28: the subscription predates the larger Hobby plan
+    notes: >
+      At the limit. By default requests are refused with HTTP 401 until the plan is
+      upgraded or renewed. Auto-renewal (opt-in, all plans) renews the subscription when
+      98% of its credits have been used: the full plan price is charged, the remaining 2%
+      carries over into the new period and the renewal date moves to that day. A manual
+      early renewal also charges the full plan price at once, and the left-over credits are
+      lost. The price curve counts a renewed plan as whole plans (needed credits / plan
+      credits, rounded up); because renewal fires at 98%, a month that uses more than 98%
+      of the last plan bought is charged for one more.
+      Unused credits. They expire at each renewal, but an upgrade or downgrade transfers
+      them to the new subscription.
+
 adapter:
   version: "1"
   base_url: https://app.scrapingbee.com

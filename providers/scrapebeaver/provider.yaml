@@ -151,6 +151,160 @@ billing:
     benchmark_account:
       plan: unknown     # set when the benchmark's key is provisioned
 
+  - effective_from: 2026-12-28
+    checked_at: 2026-12-28
+    currency: USD
+    sources:
+      - https://scrapebeaver.com/pricing
+      - https://scrapebeaver.com/docs/billing
+      - https://scrapebeaver.com/docs/rest-api
+    reading_notes:
+      - "The pricing page is built from src/lib/plans.ts in the site repository: one data source for every plan."
+      - "The rule at the limit is in the FAQ of the pricing page (\"What happens when I use up my credits?\") and in /docs/billing."
+      - "Every paid plan has its own button and is paid monthly by card; the Free plan starts by signing up."
+      - "Credits per request for each product are in the table of /docs/billing."
+
+    prices_exclude_tax: true      # "excluding VAT, which is added at checkout where it applies"
+
+    meter:
+      unit: credit
+      unit_label: credit
+      shared_across_products: true    # one balance for Search, News, Images, Videos, AI Overview and the answer engines
+
+    request_cost:
+      base: 1
+      rules: []         # device, a place below country level and the AI Overview are the same price
+      stacking: first_match
+      per_page: separate_request   # `start` gets one page per call; with `pages`, "each page counts as a search"
+      results_per_charge: unknown  # `num` goes up to 100; whether it changes the charge is not stated
+      free_parameters: [device, uule, ai_overview, format, time_range, safe]
+      undocumented: []
+
+    charges:
+      failed_request:
+        charged: false
+        how: "Only responses with organic_success: true are billed."
+        source: https://scrapebeaver.com/docs/billing
+      timeout:
+        charged: false
+        how: "A 502 (not completed after internal retries) and a 503 (no capacity) are not successful calls."
+        source: https://scrapebeaver.com/docs/billing
+      client_timeout: {charged: unknown}
+      client_error:
+        charged: false
+        how: "Only a response with organic_success: true is a successful call; a 4xx is not one."
+        source: https://scrapebeaver.com/docs/billing
+      cached_response:
+        charged: unknown
+        how: "A request repeated with the same request_id is answered from what is stored; the documentation says a lost response \"costs nothing to recover\"."
+        source: https://scrapebeaver.com/docs/rest-api
+      billed_statuses: n/a      # billing follows organic_success, not the HTTP status
+      empty_serp:
+        charged: unknown
+        how: "The documentation says the treatment of genuinely empty result pages is still to be decided."
+        source: https://scrapebeaver.com/docs/billing
+
+    cache:
+      on_by_default: false      # a stored answer is returned only for a repeated request_id
+      bypass: "do not send request_id"
+      source: https://scrapebeaver.com/docs/rest-api
+
+    usage_reporting:
+      response_field: organic_success       # true: one search charged; false: nothing
+      account_endpoint: "GET https://api.scrapebeaver.com/v1/search/usage"
+      notes: "GET /v1/search/usage/export lists every search; GET /v1/search/limits gives the limits and what is in use. None of them is a search."
+
+    purchase:
+      model: subscription
+      pricing: plan_units
+      plans:
+        - id: free
+          name: Free
+          price: 0
+          period: month
+          units: 100
+          limits: {concurrency: 2, requests_per_minute: 10}
+          on_limit: block
+        - id: starter
+          name: Starter
+          price: 25
+          period: month
+          units: 25000
+          limits: {concurrency: 5, requests_per_minute: 120}
+          unused_units: never_expire
+        - id: growth
+          name: Growth
+          price: 80
+          period: month
+          units: 100000
+          limits: {concurrency: 15, requests_per_minute: 300}
+          unused_units: never_expire
+        - id: business
+          name: Business
+          price: 600
+          period: month
+          units: 1000000
+          limits: {concurrency: 30, requests_per_minute: 600}
+          unused_units: never_expire
+        - id: scale_1_5m
+          name: Scale 1.5M
+          price: 825
+          period: month
+          units: 1500000
+          limits: {concurrency: 60, requests_per_minute: 1200}
+          unused_units: never_expire
+        - id: scale_5m
+          name: Scale 5M
+          price: 2250
+          period: month
+          units: 5000000
+          limits: {concurrency: 120, requests_per_minute: 2400}
+          unused_units: never_expire
+      on_limit: block           # "Requests stop until you buy a plan again or move to a larger one" (HTTP 402)
+      overage: null
+      beyond_published: "From 10 million credits a month: custom limits, invoicing and terms, from $0.45 per 1,000. Nothing is published between 5 and 10 million."
+      minimum: {amount: 25, period: month}
+      free: {units: 100, period: month}
+      refunds: "Within 14 days of a payment, the share for unused credits can be refunded."
+
+    changes:
+      - what: "Scale 1.5M plan, monthly price"
+        was: "$900"
+        now: "$825"
+        source: https://scrapebeaver.com/pricing
+        quote: "Scale 1.5M $825/mo 1,500,000 credits / mo"
+      - what: "At the end of a plan's credits"
+        was: "further calls are billed at the next plan's rate, never blocked"
+        now: "requests stop with HTTP 402 until a plan is bought again; nothing is billed on top of a plan"
+        source: https://scrapebeaver.com/pricing
+        quote: "Requests stop until you buy a plan again or move to a larger one"
+      - what: "The unit and unused units"
+        was: "searches; what happens to unused ones was not stated"
+        now: "credits on one balance for every product (a search is 1 credit); unused credits never expire"
+        source: https://scrapebeaver.com/pricing
+        quote: "Unused credits never expire and roll over."
+      - what: "Above the largest plan"
+        was: "above 5 million searches a month: volume discounts by agreement"
+        now: "from 10 million credits a month: custom terms, from $0.45 per 1,000"
+        source: https://scrapebeaver.com/pricing
+        quote: "custom limits, invoicing and terms, from $0.45 per 1,000"
+      - what: "Refunds and tax"
+        was: "not stated"
+        now: "unused credits refundable within 14 days of a payment; prices exclude VAT"
+        source: https://scrapebeaver.com/pricing
+        quote: "Unused credits can be refunded within 14 days of a payment"
+
+    review:
+      confirmed_by: scrapebeaverdev
+      confirmed_at: 2026-12-28
+
+    benchmark_account:
+      plan: unknown     # set when the benchmark's key is provisioned
+    notes: >
+      At the limit requests stop; there is no automatic renewal. A plan can be bought again
+      before its month ends, at its full price, and the credits left over stay. The price
+      curve does not count that: a volume between two plans is quoted at the larger plan.
+
 adapter:
   version: "3"                    # 2: `resolve_links: true` is sent, then /v1/resolve (2026-12-14)
                                   # 3: the follow-up has no count of its own; an error answer is asked again (2026-12-21);

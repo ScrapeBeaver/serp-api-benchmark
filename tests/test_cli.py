@@ -374,7 +374,7 @@ def test_budget_prices_a_month_of_the_configuration(capsys):
     for line in ("pool deep, page 5:", "pool week:", "pool city:", "repeats of first pages:"):
         assert line in out, line
     assert "repeats of page 2:" in out
-    assert "OVER BUDGET" not in out and "searches" in out
+    assert "OVER BUDGET" not in out and "credits" in out
 
 
 def test_budget_fails_when_the_cheapest_covering_plan_is_above_the_ceiling(tmp_path, capsys):

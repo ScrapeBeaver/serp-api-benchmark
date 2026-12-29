@@ -136,6 +136,18 @@ corrections:
       From then until we bought more on 20 December, Serper answered every search with
       HTTP 400: eight runs, 298 requests, warm-ups included. The run did not recognise that answer as being
       about our credit, so the requests were recorded as Serper's failures. They were ours.
+  - provider: oxylabs
+    since: "2026-12-27T09:35:00Z"
+    until: "2026-12-28T18:45:00Z"
+    http_status: 429
+    void: auth_or_credits
+    reason: >-
+      Our Oxylabs account ran on a one-time welcome credit, and it was spent in the middle of
+      the second run of 27 December. From then until we bought a plan on 28 December, Oxylabs
+      answered every search with HTTP 429: five runs, 179 requests, warm-ups included.
+      Oxylabs uses 429 both for a rate limit and for a spent balance, so the run could not
+      tell that the answer was about our credit and recorded the requests as Oxylabs'
+      failures. They were ours.
 
 # The results page (`serp-bench site`). None of this changes what is measured.
 site:

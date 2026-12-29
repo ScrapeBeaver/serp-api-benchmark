@@ -443,6 +443,50 @@ def test_scrapedo_asks_its_link_endpoint_for_one_link_at_a_time(specs):
     assert "secret-value" not in str(provider.loggable(first))
 
 
+def test_cloro_asks_its_goto_endpoint_for_every_link_left_side_by_side(specs):
+    provider = specs["cloro"].create({"CLORO_API_KEY": "secret-value"})
+    results = [
+        {
+            "position": 1,
+            "title": "Resolved",
+            "link": "https://a.example/",
+            "redirectLink": f"{GOTO}1",
+        },
+        {"position": 2, "title": "Empty", "link": "", "redirectLink": f"{GOTO}2"},
+        {"position": 3, "title": "Missing", "redirectLink": f"{GOTO}3"},
+        {"position": 4, "title": "Still Google's", "link": f"{GOTO}4", "redirectLink": f"{GOTO}4"},
+        {"position": 5, "title": "Plain", "link": "https://e.example/"},
+    ]
+    search = answer({"success": True, "result": {"organicResults": results}})
+    serp = provider.parse(search)
+    assert [result.position for result in pending(serp)] == [2, 3, 4]
+    steps = provider.follow_up(make_task(), search, serp)
+    refused = answer({"success": False, "error": {"code": "RATE_LIMIT_EXCEEDED"}}, status=429)
+    not_yet = answer({"success": False, "error": {"message": "goto did not answer"}}, status=502)
+    rounds = drive(
+        steps,
+        [
+            [answer({"url": "https://b.example/"}), not_yet, refused],
+            [not_yet, answer({"url": "https://d.example/"})],
+            [answer({"url": "https://c.example/"})],
+        ],
+    )
+    assert [result.url for result in serp.organic] == [
+        "https://a.example/",
+        "https://b.example/",
+        "https://c.example/",
+        "https://d.example/",
+        "https://e.example/",
+    ]
+    assert [len(r.requests) for r in rounds] == [3, 2, 1]  # only the links still left
+    assert [r.wait for r in rounds] == [0.0, RETRY_AFTER_ERROR, RETRY_AFTER_ERROR]
+    first = rounds[0].requests[0]
+    assert (first.method, first.url) == ("POST", "https://api.cloro.dev/v1/monitor/google/goto")
+    assert first.headers == {"Authorization": "Bearer secret-value"}
+    assert [r.json_body for r in rounds[0].requests] == [{"url": f"{GOTO}{n}"} for n in (2, 3, 4)]
+    assert "secret-value" not in str(provider.loggable(first))
+
+
 def test_scrapingdog_follows_each_results_ready_made_call_when_it_is_due(specs):
     provider = specs["scrapingdog"].create({"SCRAPINGDOG_API_KEY": "secret-value"})
     call = "https://api.scrapingdog.com/google_goto?api_key=secret-value&url=LINK{n}&retry_at=1"
@@ -505,6 +549,7 @@ def test_what_each_provider_offers_for_the_links_is_declared(specs):
         "dataforseo",
         "scrapedo",
         "scrapingdog",
+        "cloro",
     }
     assert offers["brightdata"] == "option"
     for pid in ("scrapingbee", "oxylabs", "serpapi", "decodo", "scraperapi"):
@@ -570,7 +615,19 @@ def _dataforseo(specs):
     return serp, steps, converted(None), converted("https://a.example/")
 
 
+def _cloro(specs):
+    provider = specs["cloro"].create({"CLORO_API_KEY": "secret-value"})
+    item = {"position": 1, "title": "A", "link": "", "redirectLink": f"{GOTO}1"}
+    search = answer({"success": True, "result": {"organicResults": [item]}})
+    serp = provider.parse(search)
+    steps = provider.follow_up(make_task(), search, serp)
+    error = {"code": "BAD_GATEWAY", "message": "goto did not answer a redirect"}
+    waiting = answer({"success": False, "error": error}, status=502)
+    return serp, steps, waiting, answer({"url": "https://a.example/"})
+
+
 TWO_STEP = {
+    "cloro": _cloro,
     "scrapebeaver": _scrapebeaver,
     "serper": _serper,
     "scrapedo": _scrapedo,

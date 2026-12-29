@@ -581,6 +581,53 @@ def test_serpapi_builds_the_documented_request(specs):
     assert "secret-value" not in str(provider.loggable(request))
 
 
+def test_cloro_builds_the_documented_request(specs):
+    provider = specs["cloro"].create({"CLORO_API_KEY": "secret-value"})
+    request = provider.build_request(make_task(locale="en-GB"))
+    assert (request.method, request.url) == ("POST", "https://api.cloro.dev/v1/monitor/google")
+    assert request.headers == {"Authorization": "Bearer secret-value"}
+    assert request.json_body == {"query": "coffee shops london", "country": "GB", "hl": "en"}
+    place = "Austin,Texas,United States"
+    placed = provider.build_request(make_task(location=place, device=Device.mobile)).json_body
+    assert (placed["location"], placed["device"]) == (place, "mobile")
+    assert "secret-value" not in str(provider.loggable(request))
+
+
+def test_cloro_asks_for_one_later_page_as_a_google_address(specs):
+    """The standard request has `pages`, which returns pages 1 to N together. One later page
+    on its own is documented for a Google address with `start`, which then owns the query,
+    the country and the language."""
+    provider = specs["cloro"].create({"CLORO_API_KEY": "secret-value"})
+    body = provider.build_request(make_task(page=3, device=Device.mobile)).json_body
+    assert set(body) == {"url", "device"}
+    assert body["url"] == "https://www.google.com/search?q=coffee+shops+london&gl=gb&hl=en&start=20"
+    placed = provider.build_request(make_task(page=2, location="Austin,Texas,United States"))
+    assert "uule=" in placed.json_body["url"] and "location" not in placed.json_body
+
+
+def test_cloro_gives_googles_own_link_where_the_destination_was_not_resolved(specs):
+    provider = specs["cloro"].create({"CLORO_API_KEY": "secret-value"})
+    redirect = "https://www.google.com/goto?url=CAESaAHrOzAV"
+    results = [
+        {
+            "position": 1,
+            "title": "Resolved",
+            "link": "https://a.example/page",
+            "redirectLink": redirect,
+        },
+        {"position": 2, "title": "Not resolved", "link": "", "redirectLink": redirect},
+        {"position": 3, "title": "Plain", "link": "https://b.example/"},
+    ]
+    body = {"success": True, "result": {"organicResults": results}}
+    serp = provider.parse(RawResponse(status=200, body=json.dumps(body).encode()))
+    assert [r.url for r in serp.organic] == [
+        "https://a.example/page",
+        redirect,
+        "https://b.example/",
+    ]
+    assert serp.ai_overview is None  # a paid add-on, not asked for
+
+
 # --- features: the past week, and a place ------------------------------------------------------
 
 AUSTIN = "Austin,Texas,United States"
@@ -588,6 +635,7 @@ AUSTIN = "Austin,Texas,United States"
 # names it. Decodo documents none for the endpoint that is measured.
 PAST_WEEK = {
     "brightdata": ("json_body", "url", "tbs=qdr%3Aw"),
+    "cloro": ("json_body", "url", "tbs=qdr%3Aw"),
     "dataforseo": ("json_body", "search_param", "&tbs=qdr:w"),
     "oxylabs": ("json_body", "tbs", "qdr:w"),
     "scrapebeaver": ("json_body", "time_range", "week"),
@@ -616,8 +664,8 @@ def test_a_search_for_the_past_week_carries_the_providers_own_parameter(specs, p
         return holder.get(key)
 
     filtered, plain = sent(make_task(time_range="week")), sent(make_task())
-    if provider_id == "brightdata":  # the parameter goes inside Google's own address
-        assert value in filtered and value not in plain
+    if provider_id in ("brightdata", "cloro"):  # the parameter goes inside Google's own address
+        assert value in filtered and value not in (plain or "")
     else:
         assert filtered == value and plain is None
 
